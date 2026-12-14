@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+
+    <Version>0.1.0</Version>
+    <Product>SynapseFree</Product>
+    <Authors>besdima</Authors>
+    <Company>besdima</Company>
+    <Copyright>Copyright (c) 2026 Besdima</Copyright>
+    <Description>Native Windows-on-ARM64 replacement for Razer Synapse features: Naga Trinity button remapping, macros, hotkeys, Hypershift, profiles, DPI and polling rate.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/Besdima/SynapseFree</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Besdima/SynapseFree</PackageProjectUrl>
+    <!-- Keep the commit hash out of the version shown in the About tab. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

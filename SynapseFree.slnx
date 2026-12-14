@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SynapseFree.App/SynapseFree.App.csproj" />
+    <Project Path="src/SynapseFree.Core/SynapseFree.Core.csproj" />
+    <Project Path="src/SynapseFree.Probe/SynapseFree.Probe.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SynapseFree.Core.Tests/SynapseFree.Core.Tests.csproj" />
+  </Folder>
+</Solution>

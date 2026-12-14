@@ -1,0 +1,33 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build SynapseFree.slnx -c Release
+
+      - name: Test
+        run: dotnet test tests/SynapseFree.Core.Tests -c Release --no-build
+
+      - name: Publish (win-arm64)
+        run: dotnet publish src/SynapseFree.App -c Release -o publish/SynapseFree
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynapseFree-win-arm64
+          path: publish/SynapseFree

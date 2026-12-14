@@ -1,0 +1,155 @@
+using SynapseFree.Core.Config;
+
+namespace SynapseFree.Core.Tests;
+
+public class ConfigTests
+{
+    [Fact]
+    public void RoundTrip_PreservesPolymorphicActions()
+    {
+        var macro = new Macro { Name = "Greeting", Steps = [MacroStep.Type("hi"), MacroStep.Wait(50), MacroStep.Down(0x0D), MacroStep.Up(0x0D)] };
+        var config = new AppConfig
+        {
+            HypershiftKey = 0x14,
+            Macros = [macro],
+            Profiles =
+            [
+                new Profile
+                {
+                    Name = "Game",
+                    LinkedApps = ["game.exe"],
+                    DpiStages = [400, 800],
+                    PollingRate = 500,
+                    Bindings =
+                    [
+                        new Binding { Trigger = new Trigger { Source = TriggerSource.NagaButton, Key = 3 }, Action = new MacroAction { MacroId = macro.Id, Playback = MacroPlayback.Toggle } },
+                        new Binding { Trigger = new Trigger { Key = 0x70, Modifiers = ModifierKeys.Ctrl }, Action = new KeyComboAction { Vk = 0xB3 }, Layer = BindingLayer.Hypershift },
+                        new Binding { Trigger = new Trigger { Source = TriggerSource.NagaButton, Key = 12 }, Action = new DpiAction { Operation = DpiOperation.Sniper, Value = 400 } },
+                        new Binding { Trigger = new Trigger { Source = TriggerSource.NagaButton, Key = 11 }, Action = new LaunchAction { Path = @"C:\Windows\notepad.exe" } },
+                    ],
+                },
+            ],
+            ActiveProfile = "Game",
+            Naga = new NagaHardwareState { Claimed = true, OriginalFunctions = { ["40"] = "0202001E000000" } },
+        };
+
+        string json = ConfigStore.Serialize(config);
+        var loaded = ConfigStore.Deserialize(json);
+        loaded.Normalize();
+
+        Assert.Contains("\"type\": \"macro\"", json);
+        var profile = Assert.Single(loaded.Profiles);
+        Assert.Equal("Game", loaded.ActiveProfile);
+        Assert.Equal(500, profile.PollingRate);
+        var macroAction = Assert.IsType<MacroAction>(profile.Bindings[0].Action);
+        Assert.Equal(macro.Id, macroAction.MacroId);
+        Assert.Equal(MacroPlayback.Toggle, macroAction.Playback);
+        Assert.IsType<KeyComboAction>(profile.Bindings[1].Action);
+        Assert.Equal(BindingLayer.Hypershift, profile.Bindings[1].Layer);
+        Assert.Equal(400, Assert.IsType<DpiAction>(profile.Bindings[2].Action).Value);
+        Assert.IsType<LaunchAction>(profile.Bindings[3].Action);
+        Assert.Equal(4, loaded.Macros[0].Steps.Count);
+        Assert.Equal("0202001E000000", loaded.Naga.OriginalFunctions["40"]);
+    }
+
+    [Fact]
+    public void Normalize_RepairsEmptyAndInvalidValues()
+    {
+        var config = new AppConfig { Profiles = [], ActiveProfile = "missing" };
+        config.Normalize();
+        Assert.Single(config.Profiles);
+        Assert.Equal(config.Profiles[0].Name, config.ActiveProfile);
+
+        config.Profiles[0].DpiStages = [50];
+        config.Profiles[0].ActiveDpiStage = 9;
+        config.Normalize();
+        Assert.Equal([800, 1600, 3200], config.Profiles[0].DpiStages);
+        Assert.InRange(config.Profiles[0].ActiveDpiStage, 0, 2);
+    }
+
+    [Fact]
+    public void Store_SavesAndLoads()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "SynapseFreeTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ConfigStore(Path.Combine(dir, "config.json"));
+            var config = store.Load();
+            config.Profiles.Add(new Profile { Name = "Work" });
+            store.Save(config);
+            store.Save(config); // second save exercises File.Replace
+
+            var loaded = store.Load();
+            Assert.Equal(["Default", "Work"], loaded.Profiles.Select(p => p.Name));
+            Assert.True(File.Exists(store.FilePath + ".bak"));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Store_CorruptFile_IsMovedAside_AndDefaultsAreUsed()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "SynapseFreeTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var store = new ConfigStore(Path.Combine(dir, "config.json"));
+            File.WriteAllText(store.FilePath, "{ \"profiles\": [ not json");
+
+            var config = store.Load(out var warning);
+
+            Assert.NotNull(warning);
+            Assert.Single(config.Profiles);
+            Assert.False(File.Exists(store.FilePath));
+            Assert.Single(Directory.GetFiles(dir, "config.json.corrupt-*"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Store_CopiesSettingsFromTheOldAppName_Once()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "SynapseFreeTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string legacy = Path.Combine(dir, "RazerArm", "config.json");
+            string current = Path.Combine(dir, "SynapseFree", "config.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+            var old = new AppConfig();
+            old.Profiles.Add(new Profile { Name = "Game" });
+            File.WriteAllText(legacy, ConfigStore.Serialize(old));
+
+            var store = new ConfigStore(current, legacy);
+            Assert.Equal(["Default", "Game"], store.Load().Profiles.Select(p => p.Name));
+            Assert.True(File.Exists(legacy)); // left in place
+
+            // Later edits win: the old file is never copied over an existing one.
+            var edited = store.Load();
+            edited.Profiles.RemoveAt(1);
+            store.Save(edited);
+            Assert.Single(new ConfigStore(current, legacy).Load().Profiles);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProfileClone_IsDeepAndUnlinked()
+    {
+        var profile = new Profile { Name = "A", LinkedApps = ["x"], Bindings = [new Binding { Action = new TextAction { Text = "t" } }] };
+        var copy = profile.Clone("B");
+        Assert.Equal("B", copy.Name);
+        Assert.Empty(copy.LinkedApps);
+        Assert.NotSame(profile.Bindings[0], copy.Bindings[0]);
+        Assert.Equal("t", Assert.IsType<TextAction>(copy.Bindings[0].Action).Text);
+    }
+}
