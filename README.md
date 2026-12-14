@@ -148,9 +148,10 @@ so it never reacts to its own output.
 - **Admin mode** (General tab) lets remaps reach windows running as administrator. To keep that safe:
   - It's only offered when SynapseFree runs from `Program Files`, so no other program can replace the file Windows
     starts with admin rights.
-  - Its settings live in `%ProgramData%\SynapseFree`, which only administrators can change, so a program without
-    admin rights can't plant bindings that type into admin windows. On first use they're copied from your normal
-    settings, and a settings file there that wasn't written by an administrator is set aside.
+  - Its settings live in the registry key `HKLM\SOFTWARE\SynapseFree`, which only administrators and SYSTEM can open
+    (ordinary users can't even create keys there), so a program without admin rights can't plant bindings that
+    type into admin windows. Nothing is copied in automatically: you import your normal settings after reviewing a
+    summary that lists every binding that starts a program.
   - *Launch program* actions start without admin rights.
 
 ## Limitations

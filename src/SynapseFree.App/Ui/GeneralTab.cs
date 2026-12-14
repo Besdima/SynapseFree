@@ -64,14 +64,24 @@ internal sealed class GeneralTab : TabPage
         var control = Group("Remapping", Column(
             _paused,
             Label("You can also pause from the tray icon's menu.", wrap: true)));
-        var files = Group("Settings file", Column(
-            Label(context.Engine.ConfigPath, wrap: true),
-            Row(Button("Open folder", (_, _) => OpenFolder()))));
+        var files = context.Engine.UsesProtectedSettings
+            ? Group("Settings (admin mode)", Column(
+                Label("With admin rights SynapseFree uses separate settings that only administrators can change: " +
+                      context.Engine.ConfigPath, wrap: true),
+                Row(Button("Import my normal settings…", (_, _) =>
+                {
+                    if (ImportSettingsDialog.Offer(FindForm(), context.Engine, firstStart: false))
+                        context.RaiseProfilesChanged();
+                }))))
+            : Group("Settings file", Column(
+                Label(context.Engine.ConfigPath, wrap: true),
+                Row(Button("Open folder", (_, _) => OpenFolder()))));
         var notes = Group("Good to know", Column(Label(
             "Some games with anti-cheat ignore input that software generates (keys, text and macros sent by SynapseFree). " +
-            "With admin rights, remaps also reach admin windows. Then the settings live in %ProgramData%\\SynapseFree, " +
-            "which only administrators can change, \"Launch program\" actions start without admin rights, and the admin " +
-            "startup option is only offered from Program Files, where other programs can't replace SynapseFree.", wrap: true)));
+            "With admin rights, remaps also reach admin windows. Then the settings are kept where only administrators " +
+            "can change them (you import your normal settings explicitly), \"Launch program\" actions start without " +
+            "admin rights, and the admin startup option is only offered from Program Files, where other programs can't " +
+            "replace SynapseFree.", wrap: true)));
 
         Controls.Add(Page(startup, control, files, notes));
         Reload();

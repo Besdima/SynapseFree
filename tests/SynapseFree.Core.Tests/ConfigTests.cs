@@ -143,6 +143,25 @@ public class ConfigTests
     }
 
     [Fact]
+    public void DescribeForImport_ListsProgramsThatBindingsStart()
+    {
+        var config = new AppConfig();
+        config.Profiles[0].Bindings.Add(new Binding
+        {
+            Trigger = new Trigger { Source = TriggerSource.NagaButton, Key = 3 },
+            Action = new LaunchAction { Path = @"C:\Tools\thing.exe", Arguments = "--quiet" },
+        });
+        config.Profiles[0].Bindings.Add(new Binding { Action = new TextAction { Text = "hi" } });
+
+        string summary = ConfigStore.DescribeForImport(config);
+
+        Assert.Contains("Bindings: 2", summary);
+        Assert.Contains(@"C:\Tools\thing.exe --quiet", summary);
+        Assert.Contains("Naga side 3", summary);
+        Assert.Contains("No bindings start programs.", ConfigStore.DescribeForImport(new AppConfig()));
+    }
+
+    [Fact]
     public void ProfileClone_IsDeepAndUnlinked()
     {
         var profile = new Profile { Name = "A", LinkedApps = ["x"], Bindings = [new Binding { Action = new TextAction { Text = "t" } }] };

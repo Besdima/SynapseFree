@@ -19,10 +19,9 @@ public sealed class Engine : IActionHost, IDisposable
     public Engine(ConfigStore? store = null)
     {
         _store = store ?? ConfigStore.ForCurrentProcess();
+        NeedsProtectedImport = _store.IsProtected && !_store.Exists;
         Config = _store.Load(out var loadWarning);
-        LoadWarning = string.Join("\n\n", new[] { _store.SecurityWarning, loadWarning }.Where(w => w is not null));
-        if (LoadWarning.Length == 0)
-            LoadWarning = null;
+        LoadWarning = loadWarning;
         Injector = new InputInjector();
         Router = new InputRouter(new SinkProxy(this));
         Executor = new ActionExecutor(Injector, this, Router.IsPhysicallyDown);
@@ -34,7 +33,32 @@ public sealed class Engine : IActionHost, IDisposable
     public ActionExecutor Executor { get; }
     public InputInjector Injector { get; }
     public MouseService Mouse { get; }
-    public string ConfigPath => _store.FilePath;
+    /// <summary>Where the settings live (a file, or the admin-only registry key in admin mode).</summary>
+    public string ConfigPath => _store.Location;
+
+    /// <summary>Running with admin rights: settings come from the admin-only store.</summary>
+    public bool UsesProtectedSettings => _store.IsProtected;
+
+    /// <summary>Admin mode started with an empty protected store; offer to import the normal settings.</summary>
+    public bool NeedsProtectedImport { get; private set; }
+
+    /// <summary>Replaces all settings (used when importing into the protected store), applies and saves them.</summary>
+    public void ReplaceConfig(AppConfig config)
+    {
+        config.Normalize();
+        lock (_gate)
+        {
+            Executor.ReleaseAll();
+            Config = config;
+            NeedsProtectedImport = false;
+            ApplyBindings();
+        }
+        Save();
+        SyncNagaState();
+        ApplyBindings();
+        ApplyDeviceSettings(Config.Active);
+        ProfileChanged?.Invoke(Config.Active);
+    }
 
     /// <summary>Set when the settings file was damaged and defaults are in use (show it to the user once).</summary>
     public string? LoadWarning { get; }

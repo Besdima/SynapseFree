@@ -95,6 +95,8 @@ internal sealed class TrayContext : ApplicationContext
             ShowSettings();
         if (_engine.LoadWarning is { } warning)
             MessageBox.Show(warning, "SynapseFree", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        if (_engine.NeedsProtectedImport && ImportSettingsDialog.Offer(null, _engine, firstStart: true))
+            _settings?.OnActiveProfileChanged();
     }
 
     private void Ui(Action action)
