@@ -151,14 +151,17 @@ public class ConfigTests
             Trigger = new Trigger { Source = TriggerSource.NagaButton, Key = 3 },
             Action = new LaunchAction { Path = @"C:\Tools\thing.exe", Arguments = "--quiet" },
         });
-        config.Profiles[0].Bindings.Add(new Binding { Action = new TextAction { Text = "hi" } });
+        config.Profiles[0].Bindings.Add(new Binding { Action = new TextAction { Text = "cmd\nrm -rf \u202Egnp.exe" } });
+        config.Macros.Add(new Macro { Name = "Greet", Steps = [MacroStep.Type("hello\n")] });
 
         string summary = ConfigStore.DescribeForImport(config);
 
         Assert.Contains("Bindings: 2", summary);
         Assert.Contains(@"C:\Tools\thing.exe --quiet", summary);
         Assert.Contains("Naga side 3", summary);
-        Assert.Contains("No bindings start programs.", ConfigStore.DescribeForImport(new AppConfig()));
+        Assert.Contains("\"cmd⏎rm -rf ·gnp.exe\"", summary);   // full text, line break and bidi override made visible
+        Assert.Contains("Greet: type \"hello⏎\"", summary);
+        Assert.Contains("START PROGRAMS (check you recognise every one): none", ConfigStore.DescribeForImport(new AppConfig()));
     }
 
     [Fact]

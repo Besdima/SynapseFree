@@ -49,8 +49,16 @@ public sealed class ConfigStore
     public static ConfigStore ForCurrentProcess() =>
         Platform.StartupManager.IsProcessElevated() ? new ConfigStore(new ProtectedRegistryBackend()) : new ConfigStore();
 
-    /// <summary>The per-user settings (what a non-elevated instance uses), e.g. to import into the protected store.</summary>
+    /// <summary>The per-user settings (what a non-elevated instance uses).</summary>
     public static ConfigStore ForUser() => new();
+
+    /// <summary>
+    /// The per-user settings opened read-only, for an elevated process importing them: no migration copies, corrupt
+    /// data isn't moved, and the file is read with <see cref="Platform.SafeFileReader"/> so links in the user's profile
+    /// can't redirect the read.
+    /// </summary>
+    public static ConfigStore ForUserReadOnly() => new(new FileBackend(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SynapseFree", "config.json"), readOnly: true));
 
     /// <summary>True for the admin-only store used with admin rights.</summary>
     public bool IsProtected => _backend is ProtectedRegistryBackend;
@@ -83,6 +91,11 @@ public sealed class ConfigStore
             {
                 config = Deserialize(_backend.Read());
             }
+            catch (JsonException ex) when (_backend.IsReadOnly)
+            {
+                warning = $"Your settings couldn't be read ({ex.Message}).";
+                config = new AppConfig();
+            }
             catch (JsonException ex)
             {
                 string aside = _backend.SetAside($"corrupt-{DateTime.Now:yyyyMMdd-HHmmss}"); // cwm:ignore AP004 -- local time in a name the user reads
@@ -102,36 +115,70 @@ public sealed class ConfigStore
         JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? new AppConfig();
 
     /// <summary>
-    /// A summary to show before importing settings into the protected store: counts, plus every action that starts a
-    /// program, since that is what a planted setting would most likely use.
+    /// Everything that will be able to act on admin windows once imported into the protected store: every binding
+    /// (programs it starts, text it types in full, keys it presses) and every macro's steps. Control characters are
+    /// shown as visible symbols so nothing can be hidden or made to look like a different line.
     /// </summary>
     public static string DescribeForImport(AppConfig config)
     {
         var bindings = config.Profiles.SelectMany(p => p.Bindings.Select(b => (Profile: p.Name, Binding: b))).ToList();
         var text = new StringBuilder();
-        text.AppendLine($"Profiles: {string.Join(", ", config.Profiles.Select(p => p.Name))}");
+        text.AppendLine($"Profiles: {string.Join(", ", config.Profiles.Select(p => Visible(p.Name)))}");
         text.AppendLine($"Bindings: {bindings.Count}    Macros: {config.Macros.Count}");
-        var launches = bindings.Where(b => b.Binding.Action is LaunchAction).ToList();
-        text.AppendLine();
-        if (launches.Count == 0)
+
+        void Section(string title, IEnumerable<string> lines)
         {
-            text.AppendLine("No bindings start programs.");
+            var list = lines.ToList();
+            text.AppendLine();
+            text.AppendLine($"{title}: {(list.Count == 0 ? "none" : "")}");
+            foreach (var line in list)
+                text.AppendLine("  • " + line);
         }
-        else
-        {
-            text.AppendLine("Bindings that start programs (check you recognise every one):");
-            foreach (var (profile, binding) in launches)
-            {
-                var launch = (LaunchAction)binding.Action;
-                text.AppendLine($"  • [{profile}] {binding.Trigger}: {launch.Path} {launch.Arguments}".TrimEnd());
-            }
-        }
+
+        string Where((string Profile, Binding Binding) b) => $"[{Visible(b.Profile)}] {Visible(b.Binding.Trigger.ToString())}";
+
+        Section("Bindings that START PROGRAMS (check you recognise every one)", bindings
+            .Where(b => b.Binding.Action is LaunchAction)
+            .Select(b => $"{Where(b)}: {Visible(((LaunchAction)b.Binding.Action).Path)} {Visible(((LaunchAction)b.Binding.Action).Arguments)}".TrimEnd()));
+        Section("Bindings that TYPE TEXT", bindings
+            .Where(b => b.Binding.Action is TextAction)
+            .Select(b => $"{Where(b)}: \"{Visible(((TextAction)b.Binding.Action).Text)}\""));
+        Section("Bindings that run MACROS (steps below)", bindings
+            .Where(b => b.Binding.Action is MacroAction)
+            .Select(b => $"{Where(b)}: {Visible(config.FindMacro(((MacroAction)b.Binding.Action).MacroId)?.Name ?? "(missing macro)")}"));
+        Section("Other bindings (keys, mouse buttons, DPI, profiles)", bindings
+            .Where(b => b.Binding.Action is not (LaunchAction or TextAction or MacroAction))
+            .Select(b => $"{Where(b)}: {Visible(b.Binding.Action.Describe())}"));
+        Section("Macros", config.Macros.Select(m =>
+            $"{Visible(m.Name)}: {(m.Steps.Count == 0 ? "(empty)" : string.Join(", ", m.Steps.Select(s => Visible(s.ToString()))))}"));
         return text.ToString();
+    }
+
+    /// <summary>Replaces control characters with visible symbols (⏎ for a line break, → for a tab, · otherwise).</summary>
+    internal static string Visible(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "";
+        var result = new StringBuilder(value.Length);
+        foreach (char c in value)
+        {
+            result.Append(c switch
+            {
+                '\n' => '⏎',
+                '\r' => '\0',
+                '\t' => '→',
+                _ when char.IsControl(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
+                    or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator => '·',
+                _ => c,
+            });
+        }
+        return result.Replace("\0", "").ToString();
     }
 
     private interface IBackend
     {
         string Location { get; }
+        bool IsReadOnly => false;
         bool Exists { get; }
         string Read();
         void Write(string json);
@@ -139,16 +186,19 @@ public sealed class ConfigStore
         string SetAside(string suffix);
     }
 
-    private sealed class FileBackend(string path) : IBackend
+    private sealed class FileBackend(string path, bool readOnly = false) : IBackend
     {
         public string Path { get; } = path;
         public string Location => Path;
+        public bool IsReadOnly => readOnly;
         public bool Exists => File.Exists(Path);
-        public string Read() => File.ReadAllText(Path);
+        public string Read() => readOnly ? Platform.SafeFileReader.ReadAllText(Path) : File.ReadAllText(Path);
 
         /// <summary>Writes to a temp file and swaps it in, keeping the previous file as config.json.bak.</summary>
         public void Write(string json)
         {
+            if (readOnly)
+                throw new InvalidOperationException("This settings store is read-only.");
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             string temp = Path + ".tmp";
             File.WriteAllText(temp, json);

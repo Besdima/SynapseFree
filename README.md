@@ -151,7 +151,8 @@ so it never reacts to its own output.
   - Its settings live in the registry key `HKLM\SOFTWARE\SynapseFree`, which only administrators and SYSTEM can open
     (ordinary users can't even create keys there), so a program without admin rights can't plant bindings that
     type into admin windows. Nothing is copied in automatically: you import your normal settings after reviewing a
-    summary that lists every binding that starts a program.
+    summary of every binding and macro (programs, full text, keys). The import reads your normal settings read-only
+    and refuses links or junctions that could redirect it.
   - *Launch program* actions start without admin rights.
 
 ## Limitations

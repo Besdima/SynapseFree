@@ -43,7 +43,8 @@ internal sealed class ImportSettingsDialog : Form
     /// <returns>True if settings were imported.</returns>
     public static bool Offer(IWin32Window? owner, Engine engine, bool firstStart)
     {
-        var userStore = ConfigStore.ForUser();
+        // Read-only and link-safe: this runs with admin rights on a file in the user's profile.
+        var userStore = ConfigStore.ForUserReadOnly();
         if (!userStore.Exists)
         {
             if (!firstStart)
@@ -52,7 +53,18 @@ internal sealed class ImportSettingsDialog : Form
             return false;
         }
 
-        var config = userStore.Load(out var warning);
+        AppConfig config;
+        string? warning;
+        try
+        {
+            config = userStore.Load(out warning);
+        }
+        catch (IOException ex)
+        {
+            MessageBox.Show(owner, $"Your normal settings weren't imported because the file couldn't be opened safely:\n{ex.Message}",
+                "SynapseFree", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
         if (warning is not null)
         {
             MessageBox.Show(owner, warning, "SynapseFree", MessageBoxButtons.OK, MessageBoxIcon.Warning);
