@@ -1,0 +1,29 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Builds SynapseFree-<version>-win-arm64.msi: a per-machine install into Program Files with a self-contained
+    (runtime included) build of the app.  dotnet build installer/SynapseFree.Installer.wixproj -c Release
+    WiX v5 is used on purpose: it is plain open source (MS-RL); WiX v6+ adds the OSMF EULA.
+  -->
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <InstallerPlatform>arm64</InstallerPlatform>
+    <OutputName>SynapseFree-$(Version)-win-arm64</OutputName>
+    <!-- ICE38/43/57 assume a Start menu shortcut is per-user and want an HKCU key path. In this per-machine package
+         the shortcut goes to the all-users Start menu and belongs to SynapseFree.exe, which is correct. -->
+    <SuppressIces>ICE38;ICE43;ICE57</SuppressIces>
+    <AppPublishDir>$(MSBuildProjectDirectory)\obj\app</AppPublishDir>
+    <DefineConstants>ProductVersion=$(Version);AppDir=$(AppPublishDir);RepoRoot=$(MSBuildProjectDirectory)\..\</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+
+  <!-- Publish the app self-contained for ARM64 into obj\app, which Package.wxs harvests. -->
+  <Target Name="PublishApp" BeforeTargets="BeforeBuild">
+    <!-- Best effort: OneDrive or antivirus can briefly lock fresh files; publish overwrites them anyway. -->
+    <RemoveDir Directories="$(AppPublishDir)" ContinueOnError="WarnAndContinue" />
+    <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\src\SynapseFree.App\SynapseFree.App.csproj&quot; -c $(Configuration) -r win-arm64 --self-contained true -p:Version=$(Version) -p:DebugType=none -p:SatelliteResourceLanguages=en -nologo -o &quot;$(AppPublishDir)&quot;" />
+  </Target>
+</Project>

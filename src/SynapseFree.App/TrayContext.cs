@@ -81,6 +81,7 @@ internal sealed class TrayContext : ApplicationContext
             });
         };
         _deviceWindow = new DeviceChangeWindow();
+        _deviceWindow.ExitRequested += ExitThread;
         _deviceWindow.DevicesChanged += () =>
         {
             _deviceDebounce.Stop();

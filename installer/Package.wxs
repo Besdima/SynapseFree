@@ -1,0 +1,73 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!-- UpgradeCode identifies SynapseFree across versions. Never change it. -->
+  <Package Name="SynapseFree"
+           Manufacturer="Besdima"
+           Version="$(ProductVersion)"
+           UpgradeCode="8B57D9BA-22AC-4F29-AE93-E357B6673944"
+           Scope="perMachine"
+           Compressed="yes">
+    <SummaryInformation Description="SynapseFree - Razer Synapse features for Windows on ARM" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of SynapseFree is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Installed apps entry -->
+    <Icon Id="SynapseFree.ico" SourceFile="$(RepoRoot)assets\synapsefree.ico" />
+    <Property Id="ARPPRODUCTICON" Value="SynapseFree.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Besdima/SynapseFree" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Besdima/SynapseFree/issues" />
+    <Property Id="ARPCONTACT" Value="Besdima" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SynapseFree" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="SynapseFree" AllowAbsent="no">
+      <Files Directory="INSTALLFOLDER" Include="$(AppDir)\**">
+        <Exclude Files="$(AppDir)\SynapseFree.exe" />
+      </Files>
+      <!-- The exe is listed explicitly so the Start menu shortcut can belong to it. -->
+      <Component Directory="INSTALLFOLDER">
+        <File Id="SynapseFreeExe" Source="$(AppDir)\SynapseFree.exe" KeyPath="yes">
+          <Shortcut Id="SynapseFreeShortcut" Directory="ProgramMenuFolder" Name="SynapseFree"
+                    Description="Razer Synapse features for Windows on ARM" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+        </File>
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Id="LicenseTxt" Source="$(RepoRoot)LICENSE" Name="LICENSE.txt" />
+      </Component>
+    </Feature>
+
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- Close a running SynapseFree before files are replaced or removed (it exits on WM_CLOSE). -->
+    <util:CloseApplication Id="CloseSynapseFree" Target="SynapseFree.exe" CloseMessage="yes" ElevatedCloseMessage="yes" RebootPrompt="no" />
+
+    <!-- On uninstall (not upgrade), remove the "start with admin rights" logon task if the user created one. -->
+    <SetProperty Id="RemoveStartupTask"
+                 Value="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN SynapseFree /F"
+                 Before="RemoveStartupTask" Sequence="execute"
+                 Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <CustomAction Id="RemoveStartupTask"
+                  BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveStartupTask" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <!-- UI: license, install, and an optional "Launch SynapseFree" at the end (runs as the user, not elevated). -->
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <ui:WixUI Id="WixUI_Minimal" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch SynapseFree" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#SynapseFreeExe]" />
+    <CustomAction Id="LaunchSynapseFree" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec" Impersonate="yes" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchSynapseFree"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

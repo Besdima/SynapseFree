@@ -42,3 +42,11 @@ jobs:
         with:
           name: SynapseFree-win-arm64
           path: publish/SynapseFree
+
+      - name: Build MSI installer
+        run: dotnet build installer/SynapseFree.Installer.wixproj -c Release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynapseFree-msi
+          path: installer/bin/Release/*.msi

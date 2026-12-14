@@ -70,12 +70,17 @@ hasn't been tested.
 
 ## Install
 
-1. Install the [.NET 10 Desktop Runtime for Arm64](https://dotnet.microsoft.com/download/dotnet/10.0) if you
-   don't have it.
-2. Download the latest `SynapseFree-x.y.z-win-arm64.zip` from
-   [Releases](https://github.com/Besdima/SynapseFree/releases/latest), and unzip it. For the "start with
-   admin rights" option, put it in `C:\Program Files\SynapseFree`.
-3. Run `SynapseFree.exe`. It lives in the system tray. Left-click the tray icon for settings.
+**Installer (recommended):** download `SynapseFree-x.y.z-win-arm64.msi` from
+[Releases](https://github.com/Besdima/SynapseFree/releases/latest) and run it. It installs SynapseFree for all users
+in `C:\Program Files\SynapseFree` with the .NET runtime included, so nothing else is needed. It also adds a
+Start menu shortcut and appears in *Settings → Apps*, where you can uninstall it. Newer versions install over older
+ones. The installer isn't code-signed yet, so Windows SmartScreen may ask you to confirm (*More info → Run anyway*).
+
+**Portable zip:** `SynapseFree-x.y.z-win-arm64.zip` is a small build without the runtime. Install the
+[.NET 10 Desktop Runtime for Arm64](https://dotnet.microsoft.com/download/dotnet/10.0) first, unzip, and run
+`SynapseFree.exe`. For the 'start with admin rights' option, put the folder in `C:\Program Files\SynapseFree`.
+
+SynapseFree lives in the system tray. Left-click the tray icon for settings.
 
 Or build it yourself:
 
@@ -85,6 +90,7 @@ cd SynapseFree
 dotnet build SynapseFree.slnx
 dotnet test tests/SynapseFree.Core.Tests
 dotnet publish src/SynapseFree.App -c Release -o publish   # -> publish\SynapseFree.exe
+dotnet build installer/SynapseFree.Installer.wixproj -c Release   # -> installer\bin\Release\*.msi (WiX v5)
 ```
 
 ## Getting started
@@ -177,8 +183,10 @@ so it never reacts to its own output.
 | `src/SynapseFree.App` | WinForms tray app and settings window |
 | `src/SynapseFree.Probe` | Command-line diagnostics: `enum`, `mouse`, `buttons`, `keys`, `plate`, `getscan` (read-only), and `writetest`, `roundtrip`, `dpiexp`, `platewatch` (change settings, verify them, then restore) |
 | `tests/SynapseFree.Core.Tests` | xUnit tests for protocol encoding, routing, macros, profiles and import logic |
+| `installer` | WiX v5 project that builds the per-machine ARM64 MSI with a self-contained build of the app |
 
-`tools/make-icon.ps1` regenerates the icon. Pushing a tag like `v0.2.0` builds a release zip through GitHub Actions.
+`tools/make-icon.ps1` regenerates the icon. Pushing a tag like `v0.3.0` builds the MSI and the zip and publishes a
+GitHub release.
 
 Issues and pull requests are welcome. If you have another Razer device, the output of
 `SynapseFree.Probe enum` and `SynapseFree.Probe getscan` is a great starting point.
