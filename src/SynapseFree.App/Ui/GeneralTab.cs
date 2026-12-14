@@ -69,9 +69,9 @@ internal sealed class GeneralTab : TabPage
             Row(Button("Open folder", (_, _) => OpenFolder()))));
         var notes = Group("Good to know", Column(Label(
             "Some games with anti-cheat ignore input that software generates (keys, text and macros sent by SynapseFree). " +
-            "With admin rights, remaps also reach admin windows; SynapseFree still starts \"Launch program\" actions " +
-            "without admin rights, and only allows the admin startup option from Program Files, where other programs " +
-            "can't replace it.", wrap: true)));
+            "With admin rights, remaps also reach admin windows. Then the settings live in %ProgramData%\\SynapseFree, " +
+            "which only administrators can change, \"Launch program\" actions start without admin rights, and the admin " +
+            "startup option is only offered from Program Files, where other programs can't replace SynapseFree.", wrap: true)));
 
         Controls.Add(Page(startup, control, files, notes));
         Reload();

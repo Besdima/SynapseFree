@@ -17,5 +17,8 @@
     <PackageProjectUrl>https://github.com/Besdima/SynapseFree</PackageProjectUrl>
     <!-- Keep the commit hash out of the version shown in the About tab. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- The repository uses SHA-256 object IDs, which SourceLink rejects as commit hashes. Not needed for an app. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
 </Project>

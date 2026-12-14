@@ -145,10 +145,13 @@ so it never reacts to its own output.
 - SynapseFree doesn't connect to the internet, and it doesn't log or store your keystrokes. A macro only records
   while you have recording switched on.
 - Settings are a JSON file in `%APPDATA%\SynapseFree`. A damaged file is set aside and defaults are used.
-- **Admin mode** (General tab) lets remaps reach windows running as administrator. It's only offered when
-  SynapseFree runs from `Program Files`, so no other program can replace the file Windows starts with admin rights.
-  *Launch program* actions still start without admin rights. Like any input tool running as admin, it trusts
-  the settings in your user profile.
+- **Admin mode** (General tab) lets remaps reach windows running as administrator. To keep that safe:
+  - It's only offered when SynapseFree runs from `Program Files`, so no other program can replace the file Windows
+    starts with admin rights.
+  - Its settings live in `%ProgramData%\SynapseFree`, which only administrators can change, so a program without
+    admin rights can't plant bindings that type into admin windows. On first use they're copied from your normal
+    settings, and a settings file there that wasn't written by an administrator is set aside.
+  - *Launch program* actions start without admin rights.
 
 ## Limitations
 

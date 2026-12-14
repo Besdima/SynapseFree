@@ -29,6 +29,34 @@ public sealed class ConfigStore
         MigrateLegacy();
     }
 
+    /// <summary>
+    /// The store for this process. With admin rights the settings live in a folder only administrators can change
+    /// (see <see cref="Platform.ProtectedConfigFolder"/>), seeded once from the normal per-user settings.
+    /// </summary>
+    public static ConfigStore ForCurrentProcess()
+    {
+        if (!Platform.StartupManager.IsProcessElevated())
+            return new ConfigStore();
+        string? warning;
+        try
+        {
+            warning = Platform.ProtectedConfigFolder.Secure();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.AccessControl.PrivilegeNotHeldException)
+        {
+            // Shouldn't happen for an administrator; fall back to the per-user settings and say so.
+            return new ConfigStore()
+            {
+                SecurityWarning = $"The protected admin-mode settings folder couldn't be set up ({ex.Message}). The normal per-user settings are used.",
+            };
+        }
+        string userConfig = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SynapseFree", "config.json");
+        return new ConfigStore(Path.Combine(Platform.ProtectedConfigFolder.FolderPath, "config.json"), userConfig) { SecurityWarning = warning };
+    }
+
+    /// <summary>Set when <see cref="ForCurrentProcess"/> found an untrusted admin-mode settings file.</summary>
+    public string? SecurityWarning { get; init; }
+
     public string FilePath { get; }
 
     public string? LegacyFilePath { get; }

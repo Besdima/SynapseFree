@@ -18,9 +18,11 @@ public sealed class Engine : IActionHost, IDisposable
 
     public Engine(ConfigStore? store = null)
     {
-        _store = store ?? new ConfigStore();
+        _store = store ?? ConfigStore.ForCurrentProcess();
         Config = _store.Load(out var loadWarning);
-        LoadWarning = loadWarning;
+        LoadWarning = string.Join("\n\n", new[] { _store.SecurityWarning, loadWarning }.Where(w => w is not null));
+        if (LoadWarning.Length == 0)
+            LoadWarning = null;
         Injector = new InputInjector();
         Router = new InputRouter(new SinkProxy(this));
         Executor = new ActionExecutor(Injector, this, Router.IsPhysicallyDown);
