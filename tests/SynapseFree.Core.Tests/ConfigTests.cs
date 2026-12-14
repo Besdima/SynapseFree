@@ -164,6 +164,14 @@ public class ConfigTests
         Assert.Contains("START PROGRAMS (check you recognise every one): none", ConfigStore.DescribeForImport(new AppConfig()));
     }
 
+    [Theory]
+    [InlineData("a\rb", "a⏎b")]
+    [InlineData("a\r\nb", "a⏎b")]
+    [InlineData("a\nb\tc", "a⏎b→c")]
+    [InlineData("x\u0003y\u202Ez", "x·y·z")]
+    public void Visible_ShowsEveryLineBreakAndHiddenCharacter(string input, string expected) =>
+        Assert.Equal(expected, ConfigStore.Visible(input));
+
     [Fact]
     public void ProfileClone_IsDeepAndUnlinked()
     {

@@ -159,20 +159,21 @@ public sealed class ConfigStore
     {
         if (string.IsNullOrEmpty(value))
             return "";
+        // Same line-break handling as InputInjector.TypeText: \r\n and a lone \r both press Enter, so both show as ⏎.
+        value = value.Replace("\r\n", "\n").Replace('\r', '\n');
         var result = new StringBuilder(value.Length);
         foreach (char c in value)
         {
             result.Append(c switch
             {
                 '\n' => '⏎',
-                '\r' => '\0',
                 '\t' => '→',
                 _ when char.IsControl(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
                     or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator => '·',
                 _ => c,
             });
         }
-        return result.Replace("\0", "").ToString();
+        return result.ToString();
     }
 
     private interface IBackend

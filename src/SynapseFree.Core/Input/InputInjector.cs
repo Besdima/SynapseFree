@@ -30,7 +30,9 @@ public sealed class InputInjector : IInputInjector
     public void TypeText(string text)
     {
         var inputs = new List<User32.INPUT>(text.Length * 2);
-        foreach (char c in text.Replace("\r\n", "\n"))
+        // \r\n and a lone \r both mean Enter (a raw \r character would act as Enter in many apps anyway, so make it
+        // explicit and consistent with what the import summary shows).
+        foreach (char c in text.Replace("\r\n", "\n").Replace('\r', '\n'))
         {
             if (c == '\n')
             {
@@ -38,6 +40,8 @@ public sealed class InputInjector : IInputInjector
                 inputs.Add(KeyInput(0x0D, up: true));
                 continue;
             }
+            if (char.IsControl(c) && c != '\t')
+                continue; // e.g. \x03 would act as Ctrl+C in a terminal; never type hidden control characters
             inputs.Add(UnicodeInput(c, up: false));
             inputs.Add(UnicodeInput(c, up: true));
         }
