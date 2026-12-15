@@ -49,6 +49,13 @@ public static class SafeFileReader
     /// <exception cref="IOException">The file is missing, a link, or reached through a redirection.</exception>
     public static string ReadAllText(string path)
     {
+        using var reader = new StreamReader(new MemoryStream(ReadAllBytes(path)), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
+    /// <exception cref="IOException">The file is missing, a link, or reached through a redirection.</exception>
+    public static byte[] ReadAllBytes(string path)
+    {
         string expected = Path.GetFullPath(path);
         using var handle = CreateFile(expected, GENERIC_READ, FILE_SHARE_READ, IntPtr.Zero, OPEN_EXISTING,
             FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
@@ -76,7 +83,8 @@ public static class SafeFileReader
             throw new IOException($"{expected} is redirected to {resolved}.");
 
         using var stream = new FileStream(handle, FileAccess.Read);
-        using var reader = new StreamReader(stream, Encoding.UTF8);
-        return reader.ReadToEnd();
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
     }
 }

@@ -11,7 +11,8 @@
     <!-- ICE38/43/57 assume a Start menu shortcut is per-user and want an HKCU key path. In this per-machine package
          the shortcut goes to the all-users Start menu and belongs to SynapseFree.exe, which is correct. -->
     <SuppressIces>ICE38;ICE43;ICE57</SuppressIces>
-    <AppPublishDir>$(MSBuildProjectDirectory)\obj\app</AppPublishDir>
+    <!-- Pass -p:AppPublishDir=... -p:SkipAppPublish=true to package an app that was published (and signed) earlier. -->
+    <AppPublishDir Condition="'$(AppPublishDir)' == ''">$(MSBuildProjectDirectory)\obj\app</AppPublishDir>
     <DefineConstants>ProductVersion=$(Version);AppDir=$(AppPublishDir);RepoRoot=$(MSBuildProjectDirectory)\..\</DefineConstants>
   </PropertyGroup>
 
@@ -21,7 +22,7 @@
   </ItemGroup>
 
   <!-- Publish the app self-contained for ARM64 into obj\app, which Package.wxs harvests. -->
-  <Target Name="PublishApp" BeforeTargets="BeforeBuild">
+  <Target Name="PublishApp" BeforeTargets="BeforeBuild" Condition="'$(SkipAppPublish)' != 'true'">
     <!-- Best effort: OneDrive or antivirus can briefly lock fresh files; publish overwrites them anyway. -->
     <RemoveDir Directories="$(AppPublishDir)" ContinueOnError="WarnAndContinue" />
     <Exec Command="dotnet publish &quot;$(MSBuildProjectDirectory)\..\src\SynapseFree.App\SynapseFree.App.csproj&quot; -c $(Configuration) -r win-arm64 --self-contained true -p:Version=$(Version) -p:DebugType=none -p:SatelliteResourceLanguages=en -nologo -o &quot;$(AppPublishDir)&quot;" />

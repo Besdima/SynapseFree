@@ -9,4 +9,9 @@
     <InternalsVisibleTo Include="SynapseFree.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- DPAPI: encrypts the settings file for the current Windows account. -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+  </ItemGroup>
+
 </Project>

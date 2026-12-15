@@ -51,6 +51,9 @@ SynapseFree brings those back as a small, native ARM64 tray app.
 - **Safe by design**: the mouse's original button functions are backed up, and one click restores them
   exactly, including macros Synapse stored on the mouse.
 - **Tiny and private**: under 1 MB, no driver, no service, no account, no telemetry, nothing sent over the network.
+  Settings are encrypted for your Windows account.
+- **Easy to troubleshoot**: a daily log of what SynapseFree does (never what you type), one click to open the logs
+  folder, and an unencrypted settings export.
 
 <p align="center">
   <img src="docs/images/mouse.png" width="440" alt="Mouse tab: plate detection, remapping status, DPI stages and polling rate">
@@ -74,7 +77,8 @@ hasn't been tested.
 [Releases](https://github.com/Besdima/SynapseFree/releases/latest) and run it. It installs SynapseFree for all users
 in `C:\Program Files\SynapseFree` with the .NET runtime included, so nothing else is needed. It also adds a
 Start menu shortcut and appears in *Settings → Apps*, where you can uninstall it. Newer versions install over older
-ones. The installer isn't code-signed yet, so Windows SmartScreen may ask you to confirm (*More info → Run anyway*).
+ones. Releases are code-signed through Azure Artifact Signing once it's set up ([docs/signing.md](docs/signing.md));
+for an unsigned build, Windows SmartScreen may ask you to confirm (*More info → Run anyway*).
 
 **Portable zip:** `SynapseFree-x.y.z-win-arm64.zip` is a small build without the runtime. Install the
 [.NET 10 Desktop Runtime for Arm64](https://dotnet.microsoft.com/download/dotnet/10.0) first, unzip, and run
@@ -150,7 +154,16 @@ so it never reacts to its own output.
 
 - SynapseFree doesn't connect to the internet, and it doesn't log or store your keystrokes. A macro only records
   while you have recording switched on.
-- Settings are a JSON file in `%APPDATA%\SynapseFree`. A damaged file is set aside and defaults are used.
+- Settings live in `%APPDATA%\SynapseFree\config.dat`, **encrypted with Windows DPAPI for your account**: other
+  accounts, other PCs, backups and cloud-synced copies can't read them. (Programs running as you still could, as with
+  any per-user encryption.) Plain settings from older versions are encrypted on first start. A file that can't be
+  read or decrypted is set aside and defaults are used.
+- **Export settings (unencrypted)** (General tab) writes readable JSON for troubleshooting or moving to another PC,
+  after a warning. An exported file placed back as `config.dat` is picked up and encrypted again.
+- **Logs** go to `%LOCALAPPDATA%\SynapseFree\logs` (one file per day, kept 14 days; *Open logs folder* in the tray
+  menu and the General tab). They record devices, settings, button programming and errors, **never the keys you
+  press, typed text or macro contents**. Log files are opened without following links, so admin mode can't be
+  tricked into writing elsewhere.
 - **Admin mode** (General tab) lets remaps reach windows running as administrator. To keep that safe:
   - It's only offered when SynapseFree runs from `Program Files`, so no other program can replace the file Windows
     starts with admin rights.
@@ -185,8 +198,8 @@ so it never reacts to its own output.
 | `tests/SynapseFree.Core.Tests` | xUnit tests for protocol encoding, routing, macros, profiles and import logic |
 | `installer` | WiX v5 project that builds the per-machine ARM64 MSI with a self-contained build of the app |
 
-`tools/make-icon.ps1` regenerates the icon. Pushing a tag like `v0.3.0` builds the MSI and the zip and publishes a
-GitHub release.
+`tools/make-icon.ps1` regenerates the icon. Pushing a tag like `v0.4.0` builds, signs (see
+[docs/signing.md](docs/signing.md)) and publishes the MSI and the zip as a GitHub release.
 
 Issues and pull requests are welcome. If you have another Razer device, the output of
 `SynapseFree.Probe enum` and `SynapseFree.Probe getscan` is a great starting point.

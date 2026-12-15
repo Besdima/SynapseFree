@@ -105,7 +105,7 @@ public class ConfigTests
             Assert.NotNull(warning);
             Assert.Single(config.Profiles);
             Assert.False(File.Exists(store.FilePath));
-            Assert.Single(Directory.GetFiles(dir, "config.json.corrupt-*"));
+            Assert.Single(Directory.GetFiles(dir, "config.json.unreadable-*"));
         }
         finally
         {

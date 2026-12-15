@@ -1,4 +1,5 @@
 using SynapseFree.Core.Config;
+using SynapseFree.Core.Diagnostics;
 using SynapseFree.Core.Devices;
 using SynapseFree.Core.Input;
 
@@ -46,6 +47,7 @@ public sealed class Engine : IActionHost, IDisposable
     public void ReplaceConfig(AppConfig config)
     {
         config.Normalize();
+        Log.Info($"Settings imported: {config.Profiles.Count} profiles, {config.Profiles.Sum(p => p.Bindings.Count)} bindings, {config.Macros.Count} macros.");
         lock (_gate)
         {
             Executor.ReleaseAll();
@@ -103,8 +105,11 @@ public sealed class Engine : IActionHost, IDisposable
         bool firstRun = !_store.Exists;
         _hook = new KeyboardHook(Router);
         _hook.Start();
+        Log.Info("Keyboard hook installed.");
+        Log.Info($"Settings: {_store.Location} (encrypted), {Config.Profiles.Count} profiles, active \"{Config.ActiveProfile}\".");
         if (Mouse.EnsureConnected() && firstRun)
             SeedFromMouse();
+        Log.Info($"Mouse: {Mouse.Description}.");
         SyncNagaState();
         ApplyBindings();
         ApplyDeviceSettings(Config.Active);
@@ -237,6 +242,7 @@ public sealed class Engine : IActionHost, IDisposable
         if (Router.CurrentPlate == plate)
             return;
         Router.CurrentPlate = plate;
+        Log.Info($"Side plate: {(plate is null ? "unknown" : NagaButton.PlateName(plate))}.");
         PlateChanged?.Invoke(plate);
     }
 
@@ -245,6 +251,8 @@ public sealed class Engine : IActionHost, IDisposable
     {
         bool wasConnected = Mouse.IsConnected;
         bool connected = Mouse.Reconnect();
+        if (connected != wasConnected)
+            Log.Info(connected ? $"Mouse connected: {Mouse.Description}." : "Mouse disconnected.");
         if (connected)
         {
             SyncNagaState();
@@ -264,6 +272,7 @@ public sealed class Engine : IActionHost, IDisposable
     {
         var naga = Config.Naga;
         InitImportedIds(naga); // before Claim adds new backups
+        Log.Info("Enabling button remapping.");
 
         List<string> notImported;
         try
@@ -275,6 +284,12 @@ public sealed class Engine : IActionHost, IDisposable
                 NagaButtonTable.Claim(m, naga);
             });
             NagaState = NagaClaimState.Full;
+            Log.Info("Button remapping enabled.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Enabling button remapping failed.", ex);
+            throw;
         }
         finally
         {
@@ -282,6 +297,8 @@ public sealed class Engine : IActionHost, IDisposable
             // buttons changed by an earlier, interrupted attempt), and save so no backup is lost.
             var pending = PendingImports(naga);
             notImported = ImportOriginalFunctions(Config, pending);
+            if (pending.Count > 0)
+                Log.Info($"Carried over {pending.Count - notImported.Count} button functions; not possible for: {(notImported.Count == 0 ? "none" : string.Join(", ", notImported))}.");
             foreach (var (button, _) in pending)
                 InitImportedIds(naga).Add(button.Id.ToString("X2"));
             Save();
@@ -350,6 +367,12 @@ public sealed class Engine : IActionHost, IDisposable
             // them a second time over bindings the user may have edited since.
             Mouse.Run(m => NagaButtonTable.Restore(m, Config.Naga));
             NagaState = NagaClaimState.None;
+            Log.Info("Original buttons restored.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Restoring the original buttons failed.", ex);
+            throw;
         }
         finally
         {
@@ -372,8 +395,16 @@ public sealed class Engine : IActionHost, IDisposable
                 _autoProfile = null;
             ApplyBindings();
         }
+        Log.Info($"Profile switched to \"{profile.Name}\" ({(manual ? "manually" : "automatically")}).");
         ApplyDeviceSettings(profile);
         ProfileChanged?.Invoke(profile);
+    }
+
+    /// <summary>Writes the current settings as plain JSON for troubleshooting (see <see cref="ConfigStore.ExportUnencrypted"/>).</summary>
+    public void ExportSettingsUnencrypted(string path)
+    {
+        ConfigStore.ExportUnencrypted(Config, path);
+        Log.Info("Settings exported unencrypted (at the user's request).");
     }
 
     /// <summary>Foreground app changed: switch to the profile linked to it, or back to the default profile.</summary>
@@ -456,7 +487,11 @@ public sealed class Engine : IActionHost, IDisposable
 
     void IActionHost.ReportError(string message) => Notify(message);
 
-    private void Notify(string message) => Notification?.Invoke(message);
+    private void Notify(string message)
+    {
+        Log.Warn(message);
+        Notification?.Invoke(message);
+    }
 
     public void Dispose()
     {

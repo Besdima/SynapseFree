@@ -1,4 +1,5 @@
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
@@ -8,8 +9,9 @@ using Microsoft.Win32;
 namespace SynapseFree.Core.Config;
 
 /// <summary>
-/// Loads and saves <see cref="AppConfig"/> as JSON. Normally in %APPDATA%\SynapseFree\config.json; with admin
-/// rights in a registry key only administrators can access (see <see cref="ForCurrentProcess"/>).
+/// Loads and saves <see cref="AppConfig"/>, encrypted with <see cref="ConfigProtector"/> (DPAPI, current Windows
+/// account). Normally in %APPDATA%\SynapseFree\config.dat; with admin rights in a registry key only administrators can
+/// access (see <see cref="ForCurrentProcess"/>). Plain JSON from older versions is read once and re-saved encrypted.
 /// </summary>
 public sealed class ConfigStore
 {
@@ -25,17 +27,29 @@ public sealed class ConfigStore
 
     private readonly IBackend _backend;
 
-    /// <param name="path">Config file; defaults to %APPDATA%\SynapseFree\config.json.</param>
+    /// <param name="path">Encrypted settings file; defaults to %APPDATA%\SynapseFree\config.dat.</param>
     /// <param name="legacyPath">
-    /// Settings from an earlier name of the app (%APPDATA%\RazerArm\config.json by default). Copied over once when
-    /// <paramref name="path"/> doesn't exist yet; the old file is left in place.
+    /// Plain settings from an older version, read when <paramref name="path"/> doesn't exist yet and left in place.
+    /// By default: SynapseFree's own old config.json (deleted once encrypted) and %APPDATA%\RazerArm\config.json.
     /// </param>
     public ConfigStore(string? path = null, string? legacyPath = null)
     {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var file = new FileBackend(path ?? Path.Combine(appData, "SynapseFree", "config.json"));
-        file.MigrateFrom(legacyPath ?? (path is null ? Path.Combine(appData, "RazerArm", "config.json") : null));
-        _backend = file;
+        _backend = path is null
+            ? DefaultBackend(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))
+            : new FileBackend(path, legacyPath is null ? [] : [new LegacyFile(legacyPath, DeleteOnceEncrypted: false)]);
+    }
+
+    /// <summary>The default per-user layout below another app-data folder (for tests).</summary>
+    internal static ConfigStore ForAppData(string appData) => new(DefaultBackend(appData));
+
+    private static FileBackend DefaultBackend(string appData)
+    {
+        string folder = Path.Combine(appData, "SynapseFree");
+        return new FileBackend(Path.Combine(folder, "config.dat"),
+        [
+            new LegacyFile(Path.Combine(folder, "config.json"), DeleteOnceEncrypted: true),
+            new LegacyFile(Path.Combine(appData, "RazerArm", "config.json"), DeleteOnceEncrypted: false),
+        ]);
     }
 
     private ConfigStore(IBackend backend) => _backend = backend;
@@ -53,12 +67,16 @@ public sealed class ConfigStore
     public static ConfigStore ForUser() => new();
 
     /// <summary>
-    /// The per-user settings opened read-only, for an elevated process importing them: no migration copies, corrupt
-    /// data isn't moved, and the file is read with <see cref="Platform.SafeFileReader"/> so links in the user's profile
-    /// can't redirect the read.
+    /// The per-user settings opened read-only, for an elevated process importing them: nothing is migrated, written or
+    /// moved, and files are read with <see cref="Platform.SafeFileReader"/> so links in the user's profile can't
+    /// redirect the read.
     /// </summary>
-    public static ConfigStore ForUserReadOnly() => new(new FileBackend(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SynapseFree", "config.json"), readOnly: true));
+    public static ConfigStore ForUserReadOnly()
+    {
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SynapseFree");
+        return new ConfigStore(new FileBackend(Path.Combine(folder, "config.dat"),
+            [new LegacyFile(Path.Combine(folder, "config.json"), DeleteOnceEncrypted: false)], readOnly: true));
+    }
 
     /// <summary>True for the admin-only store used with admin rights.</summary>
     public bool IsProtected => _backend is ProtectedRegistryBackend;
@@ -74,40 +92,64 @@ public sealed class ConfigStore
     public AppConfig Load() => Load(out _);
 
     /// <summary>
-    /// Loads the config. Data that can't be parsed is moved aside and defaults are used, so damaged settings never
-    /// stop the app from starting; <paramref name="warning"/> then explains what happened.
+    /// Loads the config. Data that can't be decrypted or parsed is moved aside and defaults are used, so damaged
+    /// settings never stop the app from starting; <paramref name="warning"/> then explains what happened. Plain JSON
+    /// (older versions) is re-saved encrypted straight away.
     /// </summary>
     public AppConfig Load(out string? warning)
     {
         warning = null;
-        AppConfig config;
         if (!_backend.Exists)
         {
-            config = new AppConfig();
+            var fresh = new AppConfig();
+            fresh.Normalize();
+            return fresh;
         }
-        else
+
+        AppConfig config;
+        try
         {
-            try
+            string json = ConfigProtector.Unprotect(_backend.Read(), out bool wasEncrypted);
+            config = Deserialize(json);
+            config.Normalize();
+            if (!_backend.IsReadOnly && (!wasEncrypted || _backend.ReadFromLegacy))
+                Save(config); // encrypt settings that were stored in plain text
+            return config;
+        }
+        catch (Exception ex) when (ex is JsonException or CryptographicException)
+        {
+            string reason = ex is CryptographicException
+                ? "they were encrypted by another Windows account or PC, or are damaged"
+                : ex.Message;
+            if (_backend.IsReadOnly)
             {
-                config = Deserialize(_backend.Read());
+                warning = $"Your settings couldn't be read ({reason}).";
             }
-            catch (JsonException ex) when (_backend.IsReadOnly)
+            else
             {
-                warning = $"Your settings couldn't be read ({ex.Message}).";
-                config = new AppConfig();
+                string aside = _backend.SetAside($"unreadable-{DateTime.Now:yyyyMMdd-HHmmss}"); // cwm:ignore AP004 -- local time in a name the user reads
+                warning = $"Your settings couldn't be read ({reason}). They were renamed to {aside} and default settings are used.";
             }
-            catch (JsonException ex)
-            {
-                string aside = _backend.SetAside($"corrupt-{DateTime.Now:yyyyMMdd-HHmmss}"); // cwm:ignore AP004 -- local time in a name the user reads
-                warning = $"Your settings couldn't be read ({ex.Message}). They were renamed to {aside} and default settings are used.";
-                config = new AppConfig();
-            }
+            config = new AppConfig();
         }
         config.Normalize();
         return config;
     }
 
-    public void Save(AppConfig config) => _backend.Write(Serialize(config));
+    /// <summary>Saves the settings encrypted.</summary>
+    public void Save(AppConfig config) => _backend.Write(ConfigProtector.Protect(Serialize(config)));
+
+    /// <summary>
+    /// Writes the settings as plain, readable JSON (for troubleshooting or moving to another PC). The file is not
+    /// encrypted and contains everything, including text that bindings and macros type.
+    /// </summary>
+    public static void ExportUnencrypted(AppConfig config, string path)
+    {
+        // Never follow a link someone left at the chosen path (this may run with admin rights).
+        if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException($"{path} is a link; choose another file name.");
+        File.WriteAllText(path, Serialize(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
 
     public static string Serialize(AppConfig config) => JsonSerializer.Serialize(config, JsonOptions);
 
@@ -176,52 +218,66 @@ public sealed class ConfigStore
         return result.ToString();
     }
 
+
     private interface IBackend
     {
         string Location { get; }
         bool IsReadOnly => false;
         bool Exists { get; }
-        string Read();
-        void Write(string json);
-        /// <summary>Moves the current data aside under a name with <paramref name="suffix"/>; returns that name.</summary>
+        /// <summary>True if the last <see cref="Read"/> came from an older location (to be re-saved here).</summary>
+        bool ReadFromLegacy => false;
+        byte[] Read();
+        void Write(byte[] data);
+        /// <summary>Moves the data last read aside under a name with <paramref name="suffix"/>; returns that name.</summary>
         string SetAside(string suffix);
     }
 
-    private sealed class FileBackend(string path, bool readOnly = false) : IBackend
+    private sealed record LegacyFile(string Path, bool DeleteOnceEncrypted);
+
+    private sealed class FileBackend(string path, IReadOnlyList<LegacyFile> legacy, bool readOnly = false) : IBackend
     {
+        private string? _readFrom;
+
         public string Path { get; } = path;
         public string Location => Path;
         public bool IsReadOnly => readOnly;
-        public bool Exists => File.Exists(Path);
-        public string Read() => readOnly ? Platform.SafeFileReader.ReadAllText(Path) : File.ReadAllText(Path);
+        public bool Exists => File.Exists(Path) || legacy.Any(l => File.Exists(l.Path));
+        public bool ReadFromLegacy => _readFrom is not null && _readFrom != Path;
 
-        /// <summary>Writes to a temp file and swaps it in, keeping the previous file as config.json.bak.</summary>
-        public void Write(string json)
+        public byte[] Read()
+        {
+            _readFrom = File.Exists(Path) ? Path : legacy.First(l => File.Exists(l.Path)).Path;
+            return readOnly ? Platform.SafeFileReader.ReadAllBytes(_readFrom) : File.ReadAllBytes(_readFrom);
+        }
+
+        /// <summary>Writes to a temp file and swaps it in, keeping the previous file as .bak.</summary>
+        public void Write(byte[] data)
         {
             if (readOnly)
                 throw new InvalidOperationException("This settings store is read-only.");
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
             string temp = Path + ".tmp";
-            File.WriteAllText(temp, json);
+            File.WriteAllBytes(temp, data);
             if (File.Exists(Path))
                 File.Replace(temp, Path, Path + ".bak", ignoreMetadataErrors: true);
             else
                 File.Move(temp, Path);
+            _readFrom = Path;
+
+            // The encrypted file is now authoritative: remove plain-text copies an older version left behind.
+            foreach (var old in legacy.Where(l => l.DeleteOnceEncrypted))
+            {
+                foreach (string file in new[] { old.Path, old.Path + ".bak", old.Path + ".tmp" })
+                    File.Delete(file);
+            }
         }
 
         public string SetAside(string suffix)
         {
-            string aside = $"{Path}.{suffix}";
-            File.Move(Path, aside, overwrite: true);
+            string source = _readFrom ?? Path;
+            string aside = $"{source}.{suffix}";
+            File.Move(source, aside, overwrite: true);
             return System.IO.Path.GetFileName(aside);
-        }
-
-        public void MigrateFrom(string? legacyPath)
-        {
-            if (legacyPath is null || File.Exists(Path) || !File.Exists(legacyPath))
-                return;
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-            File.Copy(legacyPath, Path);
         }
     }
 
@@ -238,29 +294,36 @@ public sealed class ConfigStore
             get
             {
                 using var key = Open(writable: false);
-                return key?.GetValue(ValueName) is string;
+                return key?.GetValue(ValueName) is byte[] or string;
             }
         }
 
-        public string Read()
+        /// <summary>Encrypted data is stored as binary; plain JSON from version 0.1/0.2 as a string.</summary>
+        public byte[] Read()
         {
             using var key = Open(writable: false);
-            return key?.GetValue(ValueName) as string ?? throw new InvalidOperationException("No protected settings.");
+            return key?.GetValue(ValueName) switch
+            {
+                byte[] data => data,
+                string json => Encoding.UTF8.GetBytes(json),
+                _ => throw new InvalidOperationException("No protected settings."),
+            };
         }
 
-        public void Write(string json)
+        public void Write(byte[] data)
         {
             using var key = CreateOrSecure();
-            if (key.GetValue(ValueName) is string previous)
-                key.SetValue(ValueName + ".bak", previous, RegistryValueKind.String);
-            key.SetValue(ValueName, json, RegistryValueKind.String);
+            if (key.GetValue(ValueName) is { } previous)
+                key.SetValue(ValueName + ".bak", previous, key.GetValueKind(ValueName));
+            key.SetValue(ValueName, data, RegistryValueKind.Binary);
         }
 
         public string SetAside(string suffix)
         {
             using var key = CreateOrSecure();
             string name = $"{ValueName}.{suffix}";
-            key.SetValue(name, key.GetValue(ValueName) as string ?? "", RegistryValueKind.String);
+            if (key.GetValue(ValueName) is { } current)
+                key.SetValue(name, current, key.GetValueKind(ValueName));
             key.DeleteValue(ValueName, throwOnMissingValue: false);
             return $@"HKLM\{KeyPath}\{name}";
         }

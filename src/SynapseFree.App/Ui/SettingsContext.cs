@@ -32,6 +32,7 @@ internal sealed class SettingsContext(Engine engine)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            Core.Diagnostics.Log.Error("Saving settings failed.", ex);
             MessageBox.Show($"Could not save settings:\n{ex.Message}", "SynapseFree", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }

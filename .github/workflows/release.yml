@@ -1,16 +1,22 @@
 name: Release
 
-# Push a tag like v0.2.0 to build, test and publish a GitHub release with a ready-to-run zip.
+# Push a tag like v0.3.0 to build, test, sign (when Azure Artifact Signing is configured) and publish a GitHub
+# release with the MSI installer and the portable zip. Signing setup: docs/signing.md.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: write   # create the release
+  id-token: write   # OIDC login to Azure for signing (no stored Azure password)
 
 jobs:
   release:
     runs-on: windows-latest
+    # The Azure federated credential trusts this environment (repo:Besdima/SynapseFree:environment:release).
+    environment: release
+    env:
+      SIGN: ${{ vars.ARTIFACT_SIGNING_ACCOUNT != '' }}
     steps:
       # This repository uses SHA-256 object IDs, which actions/checkout doesn't support yet,
       # so fetch the exact commit into a SHA-256 repository by hand.
@@ -32,18 +38,85 @@ jobs:
       - name: Test
         run: dotnet test tests/SynapseFree.Core.Tests -c Release
 
-      - name: Publish zip and MSI
+      - name: Publish
         shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
-          dotnet publish src/SynapseFree.App -c Release -o publish/SynapseFree -p:Version=$version
-          Copy-Item LICENSE, README.md publish/SynapseFree/
-          Compress-Archive -Path publish/SynapseFree -DestinationPath "SynapseFree-$version-win-arm64.zip"
-          dotnet build installer/SynapseFree.Installer.wixproj -c Release -p:Version=$version
-          Copy-Item "installer/bin/Release/SynapseFree-$version-win-arm64.msi" .
+          # The tag comes in through an environment variable and must look like v1.2.3 before it is used anywhere.
+          if ($env:REF_NAME -notmatch '^v\d+\.\d+\.\d+$') { throw "Release tags must look like v1.2.3 (got '$env:REF_NAME')." }
+          $version = $env:REF_NAME.Substring(1)
+          # Self-contained build for the MSI, framework-dependent build for the portable zip.
+          dotnet publish src/SynapseFree.App -c Release -r win-arm64 --self-contained true -p:Version=$version `
+            -p:DebugType=none -p:SatelliteResourceLanguages=en -o out/msi-app
+          dotnet publish src/SynapseFree.App -c Release -p:Version=$version -p:DebugType=none -o out/zip/SynapseFree
           "VERSION=$version" >> $env:GITHUB_ENV
 
+      - name: Sign in to Azure (for signing)
+        if: env.SIGN == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Only SynapseFree's own files are signed; the bundled .NET runtime files are already signed by Microsoft.
+      - name: Sign the app
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: |
+            ${{ github.workspace }}\out\msi-app\SynapseFree.exe
+            ${{ github.workspace }}\out\msi-app\SynapseFree.dll
+            ${{ github.workspace }}\out\msi-app\SynapseFree.Core.dll
+            ${{ github.workspace }}\out\zip\SynapseFree\SynapseFree.exe
+            ${{ github.workspace }}\out\zip\SynapseFree\SynapseFree.dll
+            ${{ github.workspace }}\out\zip\SynapseFree\SynapseFree.Core.dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: SynapseFree
+          description-url: https://github.com/Besdima/SynapseFree
+
+      - name: Build the zip and the MSI
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, README.md out/zip/SynapseFree/
+          Compress-Archive -Path out/zip/SynapseFree -DestinationPath "SynapseFree-$env:VERSION-win-arm64.zip"
+          dotnet build installer/SynapseFree.Installer.wixproj -c Release -p:Version=$env:VERSION `
+            -p:SkipAppPublish=true -p:AppPublishDir="$pwd\out\msi-app"
+          Copy-Item "installer/bin/Release/SynapseFree-$env:VERSION-win-arm64.msi" .
+
+      - name: Sign the MSI
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\SynapseFree-${{ env.VERSION }}-win-arm64.msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: SynapseFree installer
+          description-url: https://github.com/Besdima/SynapseFree
+
+      - name: Check signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $files = @("SynapseFree-$env:VERSION-win-arm64.msi", 'out/msi-app/SynapseFree.exe', 'out/zip/SynapseFree/SynapseFree.exe')
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f
+            "{0}: {1} ({2})" -f $f, $sig.Status, $sig.SignerCertificate.Subject
+            if ($sig.Status -ne 'Valid') { throw "$f is not validly signed: $($sig.StatusMessage)" }
+          }
+
       - name: Create release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" "SynapseFree-${{ env.VERSION }}-win-arm64.msi" "SynapseFree-${{ env.VERSION }}-win-arm64.zip" --title "SynapseFree ${{ env.VERSION }}" --generate-notes
+        run: gh release create "v$env:VERSION" "SynapseFree-$env:VERSION-win-arm64.msi" "SynapseFree-$env:VERSION-win-arm64.zip" --title "SynapseFree $env:VERSION" --generate-notes

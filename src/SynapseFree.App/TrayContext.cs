@@ -154,6 +154,7 @@ internal sealed class TrayContext : ApplicationContext
         { Checked = _engine.Paused });
 
         menu.Items.Add(new ToolStripMenuItem("Settings…", null, (_, _) => ShowSettings()));
+        menu.Items.Add(new ToolStripMenuItem("Open logs folder", null, (_, _) => OpenLogsFolder()));
         menu.Items.Add(new ToolStripMenuItem("About SynapseFree", null, (_, _) =>
         {
             ShowSettings();
@@ -161,6 +162,19 @@ internal sealed class TrayContext : ApplicationContext
         }));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()));
+    }
+
+    internal static void OpenLogsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(Core.Diagnostics.Log.Folder);
+            Core.Platform.ShellLauncher.Open(Core.Diagnostics.Log.Folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show($"Couldn't open {Core.Diagnostics.Log.Folder}: {ex.Message}", "SynapseFree", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ShowSettings()

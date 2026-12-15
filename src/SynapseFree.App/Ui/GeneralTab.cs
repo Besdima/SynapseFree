@@ -74,8 +74,17 @@ internal sealed class GeneralTab : TabPage
                         context.RaiseProfilesChanged();
                 }))))
             : Group("Settings file", Column(
-                Label(context.Engine.ConfigPath, wrap: true),
+                Label("Encrypted for your Windows account (other accounts and PCs can't read it): " +
+                      context.Engine.ConfigPath, wrap: true),
                 Row(Button("Open folder", (_, _) => OpenFolder()))));
+        var troubleshooting = Group("Troubleshooting", Column(
+            Label("Logs: " + Core.Diagnostics.Log.Folder, wrap: true),
+            Label("The log records what SynapseFree does (devices, settings, button programming, errors), never the keys " +
+                  "you press or the text your bindings and macros type. Logs are kept for " +
+                  $"{Core.Diagnostics.Log.KeepDays} days.", wrap: true),
+            Row(
+                Button("Open logs folder", (_, _) => TrayContext.OpenLogsFolder()),
+                Button("Export settings (unencrypted)…", (_, _) => ExportSettings()))));
         var notes = Group("Good to know", Column(Label(
             "Some games with anti-cheat ignore input that software generates (keys, text and macros sent by SynapseFree). " +
             "With admin rights, remaps also reach admin windows. Then the settings are kept where only administrators " +
@@ -83,7 +92,7 @@ internal sealed class GeneralTab : TabPage
             "admin rights, and the admin startup option is only offered from Program Files, where other programs can't " +
             "replace SynapseFree.", wrap: true)));
 
-        Controls.Add(Page(startup, control, files, notes));
+        Controls.Add(Page(startup, control, files, troubleshooting, notes));
         Reload();
     }
 
@@ -98,6 +107,36 @@ internal sealed class GeneralTab : TabPage
             ? "SynapseFree is running with admin rights, so remaps also work in admin windows."
             : "SynapseFree is running without admin rights. Remaps won't reach windows running as administrator.";
         _loading = false;
+    }
+
+    /// <summary>Plain-JSON copy of the settings for troubleshooting or moving to another PC, after a clear warning.</summary>
+    private void ExportSettings()
+    {
+        var answer = MessageBox.Show(this,
+            "The exported file is NOT encrypted. It contains all your settings, including the text your bindings and " +
+            "macros type. Only share it with someone you trust, and delete it when you no longer need it.\n\nContinue?",
+            "Export settings (unencrypted)", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+        if (answer != DialogResult.OK)
+            return;
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Export settings (unencrypted)",
+            FileName = $"SynapseFree-settings-{DateTime.Now:yyyy-MM-dd}.json", // cwm:ignore AP004 -- local date in a file name
+            Filter = "JSON files|*.json|All files|*.*",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+        try
+        {
+            _context.Engine.ExportSettingsUnencrypted(dialog.FileName);
+            MessageBox.Show(this, $"Settings exported to:\n{dialog.FileName}", "SynapseFree", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Error(this, "The settings couldn't be exported:\n" + ex.Message);
+        }
     }
 
     private void OpenFolder()
