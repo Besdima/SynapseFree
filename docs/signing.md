@@ -54,8 +54,8 @@ add protection rules here, for example required reviewers before anything gets s
 Push a version tag:
 
 ```powershell
-git tag -a v0.3.1 -m "SynapseFree 0.3.1"
-git push origin v0.3.1
+git tag -a v0.4.0 -m "SynapseFree 0.4.0"
+git push origin v0.4.0
 ```
 
 The workflow signs the files and then checks every signature with `Get-AuthenticodeSignature`. It fails the release
