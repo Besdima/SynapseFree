@@ -1,0 +1,12 @@
+# Actions are pinned to full commit SHAs (a moved tag can't change what runs, which matters most in the job that
+# can sign releases). Dependabot proposes updates to those pins, and to NuGet packages, once a week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
