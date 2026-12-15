@@ -10,3 +10,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Part of the .NET Desktop Runtime the app runs on. With the matching major version the app uses the runtime's
+      # serviced copy; a newer major would make the app ship its own copy instead. Move up with the app's .NET version.
+      - dependency-name: System.Security.Cryptography.ProtectedData
+        update-types: ["version-update:semver-major"]
+      # WiX v6 and later come with the Open Source Maintenance Fee EULA, which hasn't been accepted for this project.
+      - dependency-name: "WixToolset.*"
+        versions: [">= 6"]
