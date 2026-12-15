@@ -45,7 +45,13 @@ internal sealed class TrayContext : ApplicationContext
         });
 
         _tray = new NotifyIcon { Icon = _activeIcon, Visible = true, ContextMenuStrip = new ContextMenuStrip() };
-        _tray.ContextMenuStrip.Opening += (_, _) => BuildMenu(_tray.ContextMenuStrip);
+        _tray.ContextMenuStrip.Opening += (_, e) =>
+        {
+            BuildMenu(_tray.ContextMenuStrip);
+            // WinForms pre-cancels opening a menu that has no items, which it doesn't until BuildMenu fills it.
+            // Without this the first right-click shows nothing and only the second one works.
+            e.Cancel = false;
+        };
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
