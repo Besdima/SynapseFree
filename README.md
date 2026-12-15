@@ -162,8 +162,10 @@ so it never reacts to its own output.
   after a warning. An exported file placed back as `config.dat` is picked up and encrypted again.
 - **Logs** go to `%LOCALAPPDATA%\SynapseFree\logs` (one file per day, kept 14 days; *Open logs folder* in the tray
   menu and the General tab). They record devices, settings, button programming and errors, **never the keys you
-  press, typed text or macro contents**. Log files are opened without following links, so admin mode can't be
-  tricked into writing elsewhere.
+  press, typed text or macro contents**.
+- In admin mode, everything that touches files you control (logs, the unencrypted export, reading your normal
+  settings for import) runs with admin rights dropped, and log files are opened without following links, so a
+  link planted by another program can't redirect SynapseFree into a protected location.
 - **Admin mode** (General tab) lets remaps reach windows running as administrator. To keep that safe:
   - It's only offered when SynapseFree runs from `Program Files`, so no other program can replace the file Windows
     starts with admin rights.

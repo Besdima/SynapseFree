@@ -145,10 +145,15 @@ public sealed class ConfigStore
     /// </summary>
     public static void ExportUnencrypted(AppConfig config, string path)
     {
-        // Never follow a link someone left at the chosen path (this may run with admin rights).
-        if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException($"{path} is a link; choose another file name.");
-        File.WriteAllText(path, Serialize(config), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        string json = Serialize(config);
+        // Written without admin rights even in admin mode, so a link at the chosen path can only lead somewhere the user
+        // could write anyway; and a link that is already there is refused.
+        Platform.ReducedRights.Run(() =>
+        {
+            if (File.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException($"{path} is a link; choose another file name.");
+            File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        });
     }
 
     public static string Serialize(AppConfig config) => JsonSerializer.Serialize(config, JsonOptions);
@@ -247,7 +252,9 @@ public sealed class ConfigStore
         public byte[] Read()
         {
             _readFrom = File.Exists(Path) ? Path : legacy.First(l => File.Exists(l.Path)).Path;
-            return readOnly ? Platform.SafeFileReader.ReadAllBytes(_readFrom) : File.ReadAllBytes(_readFrom);
+            string source = _readFrom;
+            // The read-only store is used by admin mode to read the user's file: read it without admin rights as well.
+            return readOnly ? Platform.ReducedRights.Run(() => Platform.SafeFileReader.ReadAllBytes(source)) : File.ReadAllBytes(source);
         }
 
         /// <summary>Writes to a temp file and swaps it in, keeping the previous file as .bak.</summary>

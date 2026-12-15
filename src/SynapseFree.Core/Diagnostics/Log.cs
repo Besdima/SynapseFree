@@ -46,10 +46,7 @@ public static class Log
             _trustedRoot = trustedRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             _disabled = false;
         }
-        // Deleting files is skipped with admin rights: in a folder other programs can change, a non-elevated
-        // instance does the cleanup instead.
-        if (!StartupManager.IsProcessElevated())
-            DeleteOldLogs();
+        DeleteOldLogs();
     }
 
     public static void Info(string message) => Write("INFO", message);
@@ -84,7 +81,9 @@ public static class Log
                 {
                     _stream?.Dispose();
                     CurrentFile = Path.Combine(_folder, $"synapsefree-{today:yyyy-MM-dd}.log");
-                    _stream = SafeFileAppender.OpenAppend(CurrentFile, _trustedRoot);
+                    string file = CurrentFile, root = _trustedRoot;
+                    // Without admin rights even in admin mode: a planted link can't point the log at a protected file.
+                    _stream = ReducedRights.Run(() => SafeFileAppender.OpenAppend(file, root));
                     _day = today;
                     _capped = false;
                 }
@@ -101,7 +100,7 @@ public static class Log
                 _stream.Write(bytes);
                 _stream.Flush();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             {
                 _disabled = true; // logging must never break the app
                 _stream?.Dispose();
@@ -110,7 +109,20 @@ public static class Log
         }
     }
 
+    /// <summary>Deletes logs older than <see cref="KeepDays"/>, without admin rights (the folder belongs to the user).</summary>
     private static void DeleteOldLogs()
+    {
+        try
+        {
+            ReducedRights.Run(DeleteOldLogsCore);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            // Old logs stay; nothing else depends on this.
+        }
+    }
+
+    private static void DeleteOldLogsCore()
     {
         try
         {
