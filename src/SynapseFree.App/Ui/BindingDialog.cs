@@ -33,6 +33,10 @@ internal sealed class BindingDialog : Form
         public override string ToString() => NagaButton.Name(Key);
     }
     private readonly Label _keyLabel = Label("(none)", bold: true);
+    private readonly CheckBox _ctrl = new() { Text = "Ctrl", AutoSize = true };
+    private readonly CheckBox _shift = new() { Text = "Shift", AutoSize = true };
+    private readonly CheckBox _alt = new() { Text = "Alt", AutoSize = true };
+    private readonly CheckBox _win = new() { Text = "Win", AutoSize = true };
     private readonly ComboBox _layer = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
     private readonly ComboBox _actionType = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
     private readonly Panel _actionPanel = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(560, 90) };
@@ -52,7 +56,6 @@ internal sealed class BindingDialog : Form
     private readonly ComboBox _profileName = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
 
     private int _capturedVk;
-    private Mods _capturedModifiers;
 
     /// <param name="preset">For a new binding: the trigger to start with (e.g. the button clicked in the picture).</param>
     public BindingDialog(SettingsContext context, Binding? existing, Trigger? preset = null, BindingLayer presetLayer = BindingLayer.Normal)
@@ -135,12 +138,18 @@ internal sealed class BindingDialog : Form
             }
             else
             {
-                _keySource.Checked = true;
-                _capturedVk = trigger.Key;
-                _capturedModifiers = trigger.Modifiers;
-                _keyLabel.Text = trigger.ToString();
+                SelectKey(trigger.Key, trigger.Modifiers);
             }
         };
+        foreach (var box in new[] { _ctrl, _shift, _alt, _win })
+        {
+            box.Margin = new Padding(3, 6, 3, 3);
+            box.CheckedChanged += (_, _) =>
+            {
+                if (box.Checked)
+                    _keySource.Checked = true;
+            };
+        }
 
         bool nagaReady = context.Engine.NagaClaimed;
         var nagaNote = nagaReady
@@ -149,10 +158,15 @@ internal sealed class BindingDialog : Form
             : Label("Not all Naga buttons are taken over yet. Click \"Enable button remapping\" on the Mouse tab first " +
                     "(until then those buttons run whatever is stored in the mouse).", wrap: true);
         nagaNote.ForeColor = nagaReady ? SystemColors.GrayText : Color.DarkOrange;
+        if (!nagaReady)
+        {
+            // The warning is only about Naga buttons.
+            _nagaSource.CheckedChanged += (_, _) => nagaNote.Visible = _nagaSource.Checked;
+        }
 
         var triggerBox = Group("When", Column(
             Row(_nagaSource, _nagaButton, Label("for"), _plate),
-            Row(_keySource, _keyLabel),
+            Row(_keySource, _keyLabel, Label("   with:"), _ctrl, _shift, _alt, _win),
             Row(capture),
             nagaNote,
             Row(Label("Layer:"), _layer)));
@@ -184,6 +198,22 @@ internal sealed class BindingDialog : Form
         _plate.Enabled = NagaButton.IsSide(key);
     }
 
+    /// <summary>Shows a keyboard trigger: the key (0 = not chosen yet) and the modifiers that must be held with it.</summary>
+    private void SelectKey(int vk, Mods modifiers)
+    {
+        _keySource.Checked = true;
+        _capturedVk = vk;
+        _keyLabel.Text = vk == 0 ? "(press \"capture\" below)" : KeyNames.Name(vk);
+        _ctrl.Checked = modifiers.HasFlag(Mods.Ctrl);
+        _shift.Checked = modifiers.HasFlag(Mods.Shift);
+        _alt.Checked = modifiers.HasFlag(Mods.Alt);
+        _win.Checked = modifiers.HasFlag(Mods.Win);
+    }
+
+    private Mods SelectedModifiers =>
+        (_ctrl.Checked ? Mods.Ctrl : 0) | (_shift.Checked ? Mods.Shift : 0) |
+        (_alt.Checked ? Mods.Alt : 0) | (_win.Checked ? Mods.Win : 0);
+
     public Binding? Result { get; private set; }
 
     private void LoadBinding(Binding? binding)
@@ -200,10 +230,7 @@ internal sealed class BindingDialog : Form
         }
         else
         {
-            _keySource.Checked = true;
-            _capturedVk = binding.Trigger.Key;
-            _capturedModifiers = binding.Trigger.Modifiers;
-            _keyLabel.Text = binding.Trigger.ToString();
+            SelectKey(binding.Trigger.Key, binding.Trigger.Modifiers);
         }
         _layer.SelectedIndex = binding.Layer == BindingLayer.Hypershift ? 1 : 0;
 
@@ -321,7 +348,8 @@ internal sealed class BindingDialog : Form
                 Error(this, "Capture a keyboard key first.");
                 return;
             }
-            trigger = new Trigger { Source = TriggerSource.Keyboard, Key = _capturedVk, Modifiers = _capturedModifiers };
+            var modifiers = SelectedModifiers & ~KeyNames.ModifierFlag(_capturedVk); // a modifier key can't require itself
+            trigger = new Trigger { Source = TriggerSource.Keyboard, Key = _capturedVk, Modifiers = modifiers };
         }
 
         ActionBase? action = ActionTypes[_actionType.SelectedIndex].Type.Name switch

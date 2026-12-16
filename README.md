@@ -46,6 +46,10 @@ SynapseFree brings those back as a small, native ARM64 tray app.
 - **Macros**: record with or without delays, edit steps, and play once, N times, while held, or as a toggle.
 - **Keyboard hotkeys and remaps** for any keyboard (tested with a Huntsman V2), plus a **Hypershift** layer
   on a key you choose.
+- **Clickable keyboard picture**: pick the mouse or the keyboard on the Bindings tab. The Huntsman V2 is drawn
+  full size in US (ANSI) or UK/EU (ISO) layout, with its media keys and volume dial. Bound keys are highlighted,
+  hovering shows what a key does, keys light up as you press them, and clicking one binds it (alone or with
+  Ctrl/Shift/Alt/Win).
 - **Profiles** with automatic switching based on the app in the foreground.
 - **DPI stages and polling rate** per profile.
 - **Safe by design**: the mouse's original button functions are backed up, and one click restores them
@@ -54,6 +58,10 @@ SynapseFree brings those back as a small, native ARM64 tray app.
   Settings are encrypted for your Windows account.
 - **Easy to troubleshoot**: a daily log of what SynapseFree does (never what you type), one click to open the logs
   folder, and an unencrypted settings export.
+
+<p align="center">
+  <img src="docs/images/keyboard.png" width="720" alt="Bindings tab with the keyboard selected: the Huntsman V2 with bound keys, the Hypershift key, the media keys and the volume dial">
+</p>
 
 <p align="center">
   <img src="docs/images/mouse.png" width="440" alt="Mouse tab: plate detection, remapping status, DPI stages and polling rate">
@@ -65,7 +73,8 @@ SynapseFree brings those back as a small, native ARM64 tray app.
 | Device | Status |
 |---|---|
 | **Razer Naga Trinity** (`1532:0067`) | Full support: button remapping on all plates and top buttons, plate detection, DPI, polling rate |
-| Any keyboard, e.g. **Razer Huntsman V2** | Hotkeys, remaps, macros and Hypershift (done in software, so any keyboard works) |
+| **Razer Huntsman V2** (`1532:026C`) | Hotkeys, remaps, macros and Hypershift on every key, including the media keys and the volume dial, with a clickable picture of the keyboard (Fn is handled inside the keyboard and can't be bound) |
+| Any other keyboard | The same hotkeys, remaps, macros and Hypershift (done in software, so any keyboard works) |
 | Other Razer devices | Detected, and the probe tool can talk to them. No features yet (see [Roadmap](#roadmap)) |
 
 Developed and tested on Windows 11 ARM64. An x64 build (`dotnet publish src/SynapseFree.App -r win-x64`) should work too, but
@@ -102,7 +111,8 @@ dotnet build installer/SynapseFree.Installer.wixproj -c Release   # -> installer
 1. **Mouse tab → Enable button remapping.** This programs the Naga's buttons once (see
    [How it works](#how-it-works)). What every button does right now is copied into your bindings, so nothing
    changes until you rebind something.
-2. **Bindings tab:** click a button in the picture (or press it and watch it light up) and choose what it should do.
+2. **Bindings tab:** choose the mouse or the keyboard under *Device*, click a button or key in the picture (or press
+   it and watch it light up) and choose what it should do. Keys you don't bind keep working as usual.
 3. **Macros tab:** record a macro, then bind it on the Bindings tab with *Run macro*.
 4. **Profiles tab:** add profiles and link them to apps (for example a game) for automatic switching.
 5. **General tab:** start SynapseFree when you sign in.

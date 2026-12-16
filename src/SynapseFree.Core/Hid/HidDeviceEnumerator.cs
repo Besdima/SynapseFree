@@ -35,6 +35,33 @@ public static partial class HidDeviceEnumerator
             .ToList();
     }
 
+    /// <summary>
+    /// Product IDs of the vendor's devices that are plugged in, read from the device paths. Cheap: no device is
+    /// opened, so it works for devices Windows holds exclusively.
+    /// </summary>
+    public static IReadOnlySet<ushort> PresentProductIds(ushort vendorId = RazerVendorId)
+    {
+        var ids = new HashSet<ushort>();
+        foreach (string path in EnumeratePaths())
+        {
+            if (ProductIdFromPath(path, vendorId) is { } id)
+                ids.Add(id);
+        }
+        return ids;
+    }
+
+    /// <summary>The product ID in a USB HID device path (…vid_1532&amp;pid_026c…), if it is the vendor's.</summary>
+    internal static ushort? ProductIdFromPath(string path, ushort vendorId)
+    {
+        var match = ProductRegex().Match(path);
+        return match.Success && Convert.ToUInt16(match.Groups[1].Value, 16) == vendorId
+            ? Convert.ToUInt16(match.Groups[2].Value, 16)
+            : null;
+    }
+
+    [GeneratedRegex(@"vid_([0-9a-f]{4})&pid_([0-9a-f]{4})", RegexOptions.IgnoreCase)]
+    private static partial Regex ProductRegex();
+
     public static IEnumerable<string> EnumeratePaths()
     {
         HidNative.HidD_GetHidGuid(out Guid hidGuid);

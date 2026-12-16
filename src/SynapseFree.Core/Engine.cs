@@ -16,6 +16,7 @@ public sealed class Engine : IActionHost, IDisposable
     private KeyboardHook? _hook;
     private int? _sniperRestoreDpi;
     private string? _autoProfile;
+    private IReadOnlySet<ushort> _presentDevices = new HashSet<ushort>();
 
     public Engine(ConfigStore? store = null)
     {
@@ -100,12 +101,16 @@ public sealed class Engine : IActionHost, IDisposable
     /// <summary>The attached side plate, or null if unknown (mouse not connected).</summary>
     public SidePlateKind? CurrentPlate => Router.CurrentPlate;
 
+    /// <summary>Whether a Razer device (by product ID) is plugged in. Updated at start and when USB devices change.</summary>
+    public bool IsDevicePresent(ushort productId) => Volatile.Read(ref _presentDevices).Contains(productId);
+
     public void Start()
     {
         bool firstRun = !_store.Exists;
         _hook = new KeyboardHook(Router);
         _hook.Start();
         Log.Info("Keyboard hook installed.");
+        RefreshPresentDevices();
         Log.Info($"Settings: {_store.Location} (encrypted), {Config.Profiles.Count} profiles, active \"{Config.ActiveProfile}\".");
         if (Mouse.EnsureConnected() && firstRun)
             SeedFromMouse();
@@ -246,9 +251,23 @@ public sealed class Engine : IActionHost, IDisposable
         PlateChanged?.Invoke(plate);
     }
 
+    private void RefreshPresentDevices()
+    {
+        var now = Hid.HidDeviceEnumerator.PresentProductIds();
+        var before = Interlocked.Exchange(ref _presentDevices, now);
+        // The mouse logs its own connection; note the keyboards here.
+        foreach (var model in DeviceRegistry.Models.Values.Where(m => m.Kind == RazerDeviceKind.Keyboard))
+        {
+            bool present = now.Contains(model.ProductId);
+            if (present != before.Contains(model.ProductId))
+                Log.Info($"{model.Name} {(present ? "connected" : "disconnected")}.");
+        }
+    }
+
     /// <summary>Called after USB devices change: reconnect and reapply settings.</summary>
     public void OnDevicesChanged()
     {
+        RefreshPresentDevices();
         bool wasConnected = Mouse.IsConnected;
         bool connected = Mouse.Reconnect();
         if (connected != wasConnected)

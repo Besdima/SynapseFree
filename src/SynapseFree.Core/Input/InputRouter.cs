@@ -49,6 +49,13 @@ public sealed class InputRouter
     /// </summary>
     public event Action<int, bool>? NagaButtonEvent;
 
+    /// <summary>
+    /// Raised (on the hook thread) when a key goes down or up, whether or not it is bound, so the settings window
+    /// can light up pressed keys. Not raised for auto-repeat, Naga button keys or this app's own injected keys.
+    /// Display only: never log or store what it reports.
+    /// </summary>
+    public event Action<KeyboardEvent>? KeyEvent;
+
     /// <summary>When paused, new key presses pass through (held bindings still release normally).</summary>
     public bool Paused { get; set; }
 
@@ -109,8 +116,13 @@ public sealed class InputRouter
             bool wasDown = _physical[vk];
             _physical[vk] = !e.IsUp;
             int naga = _nagaSlotsActive ? NagaSlots.ButtonForVk(vk) : 0;
-            if (naga != 0 && (e.IsUp || !wasDown))
-                NagaButtonEvent?.Invoke(naga, !e.IsUp);
+            if (e.IsUp || !wasDown)
+            {
+                if (naga != 0)
+                    NagaButtonEvent?.Invoke(naga, !e.IsUp);
+                else
+                    KeyEvent?.Invoke(e);
+            }
 
             var modifiers = ComputeModifiers(excludeVk: vk);
 
@@ -210,7 +222,7 @@ public sealed class InputRouter
     }
 
     /// <summary>Generic Shift/Ctrl/Alt in a trigger match either side.</summary>
-    internal static bool VkMatches(int triggerVk, int eventVk) => triggerVk == eventVk || triggerVk switch
+    public static bool VkMatches(int triggerVk, int eventVk) => triggerVk == eventVk || triggerVk switch
     {
         0x10 => eventVk is 0xA0 or 0xA1,
         0x11 => eventVk is 0xA2 or 0xA3,

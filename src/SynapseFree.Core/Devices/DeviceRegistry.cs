@@ -22,13 +22,16 @@ public sealed record RazerModel(
 
 public static class DeviceRegistry
 {
+    public const ushort NagaTrinity = 0x0067;
+    public const ushort HuntsmanV2 = 0x026C;
+
     private static readonly byte[] CommonTransactionIds = [0xFF, 0x1F, 0x3F, 0x9F];
 
     public static readonly IReadOnlyDictionary<ushort, RazerModel> Models = new Dictionary<ushort, RazerModel>
     {
-        [0x0067] = new(0x0067, "Razer Naga Trinity", RazerDeviceKind.Mouse, 0, [0xFF, 0x1F, 0x3F],
+        [NagaTrinity] = new(NagaTrinity, "Razer Naga Trinity", RazerDeviceKind.Mouse, 0, [0xFF, 0x1F, 0x3F],
             MaxDpi: 16000, PollingRates: [125, 500, 1000], SupportsButtonRemap: true),
-        [0x026C] = new(0x026C, "Razer Huntsman V2", RazerDeviceKind.Keyboard, 3, [0x1F, 0xFF, 0x3F]),
+        [HuntsmanV2] = new(HuntsmanV2, "Razer Huntsman V2", RazerDeviceKind.Keyboard, 3, [0x1F, 0xFF, 0x3F]),
         [0x0C04] = new(0x0C04, "Razer Firefly V2", RazerDeviceKind.Accessory, 0, [0x1F, 0xFF, 0x3F]),
         [0x0F20] = new(0x0F20, "Razer Base Station V2 Chroma", RazerDeviceKind.Accessory, 0, [0x1F, 0xFF, 0x3F]),
     };

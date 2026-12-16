@@ -77,7 +77,7 @@ internal sealed class SettingsForm : Form
     public void OnDevicesChanged()
     {
         _mouseTab.Reload();
-        _bindingsTab.Reload();
+        _bindingsTab.OnDevicesChanged();
     }
 
     public void ShowAbout() => _tabs.SelectedTab = _aboutTab;

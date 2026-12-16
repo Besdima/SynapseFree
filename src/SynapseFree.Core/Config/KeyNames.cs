@@ -22,7 +22,7 @@ public static class KeyNames
             [0xB0] = "Next Track", [0xB1] = "Previous Track", [0xB2] = "Stop Media", [0xB3] = "Play/Pause",
             [0xB4] = "Mail", [0xB6] = "Launch App 1", [0xB7] = "Launch App 2",
             [0xBA] = ";", [0xBB] = "=", [0xBC] = ",", [0xBD] = "-", [0xBE] = ".", [0xBF] = "/", [0xC0] = "`",
-            [0xDB] = "[", [0xDC] = "\\", [0xDD] = "]", [0xDE] = "'",
+            [0xDB] = "[", [0xDC] = "\\", [0xDD] = "]", [0xDE] = "'", [0xE2] = "\\ (ISO key)",
         };
         for (int i = 0; i < 26; i++) n['A' + i] = ((char)('A' + i)).ToString();
         for (int i = 0; i < 10; i++) n['0' + i] = ((char)('0' + i)).ToString();

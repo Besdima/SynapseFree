@@ -16,6 +16,15 @@ public enum BindingLayer
     Hypershift,
 }
 
+/// <summary>Physical key arrangement of a keyboard (only changes how the keyboard is drawn).</summary>
+public enum PhysicalKeyboardLayout
+{
+    /// <summary>US style: wide Enter, long left Shift, backslash above Enter.</summary>
+    Ansi,
+    /// <summary>UK/European style: tall Enter, short left Shift with an extra key beside it.</summary>
+    Iso,
+}
+
 public sealed class Trigger
 {
     public TriggerSource Source { get; set; }
@@ -150,6 +159,9 @@ public sealed class AppConfig
 
     /// <summary>Virtual key that activates the Hypershift layer while held (0 = none).</summary>
     public int HypershiftKey { get; set; }
+
+    /// <summary>How the keyboard is drawn on the Bindings tab.</summary>
+    public PhysicalKeyboardLayout KeyboardLayout { get; set; } = PhysicalKeyboardLayout.Ansi;
 
     public NagaHardwareState Naga { get; set; } = new();
     public List<Profile> Profiles { get; set; } = [new Profile()];

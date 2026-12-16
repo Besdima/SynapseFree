@@ -286,4 +286,34 @@ public class InputRouterTests
         Assert.Equal(["↓ A", "↑ A", "↓ C", "↑ C"], steps.Select(s => s.ToString()));
         Assert.Null(_router.Interceptor);
     }
+
+    [Fact]
+    public void KeyEvent_ReportsKeyDownsAndUps_ButNotRepeats()
+    {
+        _router.Configure([Key(F1, new DisabledAction())], 0, nagaSlotsActive: true);
+        var events = new List<(int Vk, bool IsUp)>();
+        _router.KeyEvent += e => events.Add((e.Vk, e.IsUp));
+
+        _router.Handle(Down(A));
+        _router.Handle(Down(A));   // auto-repeat
+        _router.Handle(Up(A));
+        _router.Handle(Down(F1));  // bound keys are reported too
+        _router.Handle(Up(F1));
+
+        Assert.Equal([(A, false), (A, true), (F1, false), (F1, true)], events);
+    }
+
+    [Fact]
+    public void KeyEvent_SkipsNagaButtonsAndOwnInjections()
+    {
+        _router.Configure([], 0, nagaSlotsActive: true);
+        var events = new List<KeyboardEvent>();
+        _router.KeyEvent += events.Add;
+
+        _router.Handle(Down(F13));
+        _router.Handle(Up(F13));
+        _router.Handle(new KeyboardEvent(A, IsUp: false, IsOwnInjection: true));
+
+        Assert.Empty(events);
+    }
 }
