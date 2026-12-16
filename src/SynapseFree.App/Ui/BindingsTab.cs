@@ -1,8 +1,8 @@
 using SynapseFree.Core.Config;
 using SynapseFree.Core.Devices;
 using SynapseFree.Core.Input;
-using Binding = SynapseFree.Core.Config.Binding;
 using static SynapseFree.App.Ui.UiKit;
+using Binding = SynapseFree.Core.Config.Binding;
 
 namespace SynapseFree.App.Ui;
 

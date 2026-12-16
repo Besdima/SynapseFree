@@ -1,6 +1,6 @@
 using SynapseFree.Core.Config;
-using SynapseFree.Core.Diagnostics;
 using SynapseFree.Core.Devices;
+using SynapseFree.Core.Diagnostics;
 using SynapseFree.Core.Input;
 
 namespace SynapseFree.Core;
