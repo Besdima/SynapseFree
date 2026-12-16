@@ -5,22 +5,33 @@ using SynapseFree.Core.Config;
 namespace SynapseFree.App.Ui;
 
 /// <summary>
-/// A schematic drawing of the Naga Trinity: top view (wheel click, tilt, the two buttons behind the wheel) and the
-/// thumb side with the selected side plate. Bound buttons are filled, the button being pressed lights up, hovering
-/// shows the binding, and clicking raises <see cref="ButtonClicked"/>.
+/// A schematic drawing of the Naga Trinity seen from above (cable at the top), laid out like the real mouse: the
+/// wheel with its tilt arrows and the two buttons below it in the middle, and the selected side plate on the left
+/// (thumb) side. Bound buttons are filled, the button being pressed lights up, hovering shows the binding, and
+/// clicking raises <see cref="ButtonClicked"/>.
+/// <para>
+/// Button positions follow the real plates: the 12-button grid has 4 rows of 3 (1-2-3 at the front, 3-6-9-12 toward
+/// the top of the mouse); the 7-button ring reads 1, 2, 3, 7, 6, 5, 4 clockwise from the top; the 2-button plate
+/// has button 1 in front of button 2.
+/// </para>
 /// </summary>
 internal sealed class NagaDiagram : Control
 {
-    private const float LogicalWidth = 540;
-    private const float LogicalHeight = 290;
+    private const float LogicalWidth = 600;
+    private const float LogicalHeight = 470;
 
-    private static readonly Color BodyFill = Color.FromArgb(46, 46, 50);
-    private static readonly Color BodyEdge = Color.FromArgb(90, 90, 96);
-    private static readonly Color ButtonFill = Color.FromArgb(70, 70, 76);
+    private static readonly Color BodyFill = Color.FromArgb(38, 38, 42);
+    private static readonly Color BodyEdge = Color.FromArgb(96, 96, 104);
+    private static readonly Color PlateFill = Color.FromArgb(30, 30, 33);
+    private static readonly Color ButtonFill = Color.FromArgb(72, 72, 78);
     private static readonly Color BoundFill = Color.FromArgb(52, 168, 36);
     private static readonly Color PressedFill = Color.FromArgb(255, 196, 0);
     private static readonly Color HoverEdge = Color.FromArgb(120, 200, 255);
-    private static readonly Color Caption = Color.FromArgb(70, 70, 70);
+    private static readonly Color Caption = Color.FromArgb(60, 60, 60);
+    private static readonly Color Dim = Color.FromArgb(140, 140, 148);
+
+    /// <summary>Clockwise order of the 7-button ring starting at the top, as numbered on the plate.</summary>
+    private static readonly int[] SevenRingOrder = [1, 2, 3, 7, 6, 5, 4];
 
     private readonly ToolTip _toolTip = new() { InitialDelay = 200, ReshowDelay = 100 };
     private readonly HashSet<int> _pressed = [];
@@ -32,7 +43,7 @@ internal sealed class NagaDiagram : Control
     {
         DoubleBuffered = true;
         ResizeRedraw = true;
-        Height = 300;
+        Height = 360;
         Cursor = Cursors.Default;
     }
 
@@ -70,7 +81,7 @@ internal sealed class NagaDiagram : Control
             Invalidate();
     }
 
-    // ---- geometry (logical coordinates) ----
+    // ---- geometry (logical coordinates; the mouse points up, thumb side on the left) ----
 
     private enum Shape { Rect, Circle }
 
@@ -78,36 +89,62 @@ internal sealed class NagaDiagram : Control
 
     private IEnumerable<Hotspot> Hotspots()
     {
-        // Top view: wheel, tilt arrows, the two buttons behind the wheel.
-        yield return new(NagaButton.WheelClick, Shape.Rect, new RectangleF(100, 46, 20, 46), "");
-        yield return new(NagaButton.TiltLeft, Shape.Rect, new RectangleF(82, 56, 15, 26), "‹");
-        yield return new(NagaButton.TiltRight, Shape.Rect, new RectangleF(123, 56, 15, 26), "›");
-        yield return new(NagaButton.DpiUp, Shape.Rect, new RectangleF(99, 100, 22, 14), "");
-        yield return new(NagaButton.DpiDown, Shape.Rect, new RectangleF(99, 118, 22, 14), "");
+        // Top of the mouse: the wheel (click), its tilt arrows, and the two buttons in a line below it.
+        yield return new(NagaButton.WheelClick, Shape.Rect, new RectangleF(212, 80, 26, 76), "");
+        yield return new(NagaButton.TiltLeft, Shape.Rect, new RectangleF(190, 104, 16, 28), "‹");
+        yield return new(NagaButton.TiltRight, Shape.Rect, new RectangleF(244, 104, 16, 28), "›");
+        yield return new(NagaButton.DpiUp, Shape.Rect, new RectangleF(216, 170, 18, 34), "");
+        yield return new(NagaButton.DpiDown, Shape.Rect, new RectangleF(216, 210, 18, 34), "");
 
         switch (_plate)
         {
             case SidePlateKind.Twelve:
-                // Phone-keypad layout, front of the mouse on the left.
-                for (int i = 0; i < 12; i++)
+                // 4 rows of 3: row 1-2-3 nearest the front, 10-11-12 at the back; each row rises slightly toward
+                // the top of the mouse, like the real grid seen from above.
+                for (int row = 0; row < 4; row++)
                 {
-                    int row = i / 3, col = i % 3;
-                    yield return new(i + 1, Shape.Rect, new RectangleF(318 + col * 42, 92 + row * 34, 38, 30), (i + 1).ToString());
+                    for (int col = 0; col < 3; col++)
+                    {
+                        int number = row * 3 + col + 1;
+                        float x = 44 + col * 36 + row * 3;
+                        float y = 226 + row * 42 - col * 6;
+                        yield return new(number, Shape.Rect, new RectangleF(x, y, 33, 37), number.ToString());
+                    }
                 }
                 break;
+
             case SidePlateKind.Seven:
-                for (int i = 0; i < 7; i++)
+                for (int i = 0; i < SevenRingOrder.Length; i++)
                 {
-                    double angle = -Math.PI / 2 + i * 2 * Math.PI / 7;
-                    float cx = 381 + (float)Math.Cos(angle) * 48, cy = 160 + (float)Math.Sin(angle) * 48;
-                    yield return new(i + 1, Shape.Circle, new RectangleF(cx - 17, cy - 17, 34, 34), (i + 1).ToString());
+                    double angle = (-90 + i * 360.0 / 7) * Math.PI / 180;
+                    float cx = SevenCenter.X + (float)Math.Cos(angle) * 50, cy = SevenCenter.Y + (float)Math.Sin(angle) * 50;
+                    int number = SevenRingOrder[i];
+                    yield return new(number, Shape.Circle, new RectangleF(cx - 18, cy - 18, 36, 36), number.ToString());
                 }
                 break;
+
             default:
-                yield return new(1, Shape.Rect, new RectangleF(322, 142, 54, 34), "1");
-                yield return new(2, Shape.Rect, new RectangleF(386, 142, 54, 34), "2");
+                // Two large buttons, one in front of the other.
+                yield return new(1, Shape.Rect, new RectangleF(46, 234, 44, 72), "1");
+                yield return new(2, Shape.Rect, new RectangleF(50, 312, 44, 72), "2");
                 break;
         }
+    }
+
+    private static readonly PointF SevenCenter = new(106, 306);
+
+    private static GraphicsPath BodyPath()
+    {
+        var path = new GraphicsPath();
+        path.AddBezier(118, 70, 140, 36, 180, 22, 225, 22);   // front-left to front-centre
+        path.AddBezier(225, 22, 272, 22, 316, 56, 326, 120);  // front-centre to front-right
+        path.AddBezier(326, 120, 338, 200, 342, 300, 332, 360); // right side
+        path.AddBezier(332, 360, 320, 430, 270, 458, 214, 458); // back, right half
+        path.AddBezier(214, 458, 150, 458, 92, 440, 64, 400);   // back, left half
+        path.AddBezier(64, 400, 32, 356, 28, 262, 52, 205);     // thumb side (where the plate sits)
+        path.AddBezier(52, 205, 70, 150, 92, 100, 118, 70);     // up to the front-left
+        path.CloseFigure();
+        return path;
     }
 
     private (float Scale, PointF Offset) Transform()
@@ -147,53 +184,72 @@ internal sealed class NagaDiagram : Control
         g.TranslateTransform(offset.X, offset.Y);
         g.ScaleTransform(scale, scale);
 
-        using var captionFont = new Font(Font.FontFamily, 9f, FontStyle.Bold);
+        using var titleFont = new Font(Font.FontFamily, 13f, FontStyle.Bold);
         using var labelFont = new Font(Font.FontFamily, 9.5f, FontStyle.Bold);
-        using var smallFont = new Font(Font.FontFamily, 7.5f);
+        using var smallFont = new Font(Font.FontFamily, 8f);
+        using var legendFont = new Font(Font.FontFamily, 11f);
         using var captionBrush = new SolidBrush(Caption);
+        using var dimBrush = new SolidBrush(Dim);
         var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
-        // Top view body.
-        g.DrawString("Top", captionFont, captionBrush, new RectangleF(30, 0, 160, 18), center);
-        using (var body = RoundedRect(new RectangleF(45, 22, 130, 262), 58))
+        // Cable and body.
+        using (var cable = new Pen(Color.FromArgb(60, 60, 66), 5))
+            g.DrawLine(cable, 225, 0, 225, 24);
+        using (var body = BodyPath())
         using (var fill = new SolidBrush(BodyFill))
         using (var edge = new Pen(BodyEdge, 2))
-        using (var seam = new Pen(BodyEdge, 1.5f))
         {
             g.FillPath(fill, body);
             g.DrawPath(edge, body);
-            g.DrawLine(seam, 110, 24, 110, 40);
-            g.DrawLine(seam, 110, 138, 110, 150);
-            g.DrawArc(seam, 45, 110, 130, 60, 200, 140);
-        }
-        using (var dim = new SolidBrush(Color.FromArgb(150, 150, 156)))
-        {
-            g.DrawString("L", smallFont, dim, new RectangleF(55, 70, 25, 16), center);
-            g.DrawString("R", smallFont, dim, new RectangleF(140, 70, 25, 16), center);
-            var right = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
-            var left = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center };
-            g.DrawString("wheel ›", smallFont, captionBrush, new RectangleF(-20, 61, 62, 16), right);
-            g.DrawString("‹ top\n   buttons", smallFont, captionBrush, new RectangleF(178, 100, 70, 32), left);
         }
 
-        // Side view body and plate.
-        g.DrawString(string.IsNullOrEmpty(_plateCaption) ? "Thumb side" : $"Thumb side — {_plateCaption}", captionFont, captionBrush,
-            new RectangleF(230, 0, 310, 18), center);
-        using (var side = RoundedRect(new RectangleF(250, 60, 280, 200), 80))
-        using (var fill = new SolidBrush(BodyFill))
-        using (var edge = new Pen(BodyEdge, 2))
+        // Seams: the channel between the left and right buttons, and the short line below the top buttons.
+        using (var seam = new Pen(Color.FromArgb(70, 70, 78), 1.5f))
         {
-            g.FillPath(fill, side);
-            g.DrawPath(edge, side);
+            g.DrawLine(seam, 225, 24, 225, 78);
+            g.DrawLine(seam, 225, 248, 225, 268);
+            g.DrawBezier(seam, 76, 196, 130, 214, 180, 236, 206, 246);
         }
-        using (var front = new SolidBrush(Color.FromArgb(150, 150, 156)))
+        g.DrawString("L", smallFont, dimBrush, new RectangleF(140, 90, 30, 16), center);
+        g.DrawString("R", smallFont, dimBrush, new RectangleF(272, 90, 30, 16), center);
+
+        // The side plate area behind its buttons.
+        using (var plate = new SolidBrush(PlateFill))
         {
-            g.DrawString("front", smallFont, front, new RectangleF(255, 150, 50, 16), center);
-            g.DrawString("back", smallFont, front, new RectangleF(475, 150, 50, 16), center);
+            if (_plate == SidePlateKind.Seven)
+            {
+                g.FillEllipse(plate, SevenCenter.X - 76, SevenCenter.Y - 76, 152, 152);
+                using var pad = new SolidBrush(Color.FromArgb(52, 52, 58));
+                g.FillEllipse(pad, SevenCenter.X - 26, SevenCenter.Y - 26, 52, 52);
+            }
+            else
+            {
+                using var area = _plate == SidePlateKind.Two
+                    ? RoundedRect(new RectangleF(38, 222, 68, 174), 18)
+                    : RoundedRect(new RectangleF(38, 214, 128, 182), 18);
+                g.FillPath(plate, area);
+            }
         }
 
         foreach (var spot in Hotspots())
             DrawButton(g, spot, labelFont, center);
+
+        // Legend and orientation on the right.
+        float lx = 368;
+        g.DrawString(string.IsNullOrEmpty(_plateCaption) ? "Side plate" : _plateCaption, titleFont, captionBrush, lx, 36);
+        g.DrawString("Seen from above, cable at the top.\nSide buttons are on the left (thumb) side.", legendFont, dimBrush, lx, 66);
+        DrawLegend(g, lx, 132, BoundFill, "bound (hover to see what it does)", legendFont, captionBrush);
+        DrawLegend(g, lx, 162, ButtonFill, "not bound (click to bind)", legendFont, captionBrush);
+        DrawLegend(g, lx, 192, PressedFill, "pressed on the mouse right now", legendFont, captionBrush);
+        g.DrawString("Top: wheel click, tilt ‹ ›, and the\ntwo buttons below the wheel.", legendFont, dimBrush, lx, 232);
+    }
+
+    private static void DrawLegend(Graphics g, float x, float y, Color color, string text, Font font, Brush brush)
+    {
+        using var fill = new SolidBrush(color);
+        using var path = RoundedRect(new RectangleF(x, y + 2, 18, 16), 4);
+        g.FillPath(fill, path);
+        g.DrawString(text, font, brush, x + 26, y);
     }
 
     private void DrawButton(Graphics g, Hotspot spot, Font font, StringFormat center)

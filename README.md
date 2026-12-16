@@ -30,7 +30,7 @@ side buttons stuck on `1 2 3 …`, no macros, no DPI control.
 SynapseFree brings those back as a small, native ARM64 tray app.
 
 <p align="center">
-  <img src="docs/images/bindings.png" width="720" alt="Bindings tab: a picture of the Naga Trinity with the attached side plate, and the list of bindings">
+  <img src="docs/images/bindings.png" width="720" alt="Bindings tab: the Naga Trinity seen from above, laid out like the real mouse, with the 12-button side plate">
 </p>
 
 ## Features
