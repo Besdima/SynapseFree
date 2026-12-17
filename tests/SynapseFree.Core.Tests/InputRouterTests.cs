@@ -316,4 +316,14 @@ public class InputRouterTests
 
         Assert.Empty(events);
     }
+
+    [Theory]
+    [InlineData("msrdc", true)]   // Windows App / Azure Virtual Desktop client
+    [InlineData("MSTSC", true)]   // classic Remote Desktop Connection
+    [InlineData("notepad", false)]
+    [InlineData(null, false)]
+    public void RemoteDesktopClients_AreKnownKeyboardGrabbers(string? processName, bool expected)
+    {
+        Assert.Equal(expected, Engine.IsKeyboardGrabbingApp(processName));
+    }
 }

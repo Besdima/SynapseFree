@@ -17,6 +17,14 @@ public sealed class Engine : IActionHost, IDisposable
     private int? _sniperRestoreDpi;
     private string? _autoProfile;
     private IReadOnlySet<ushort> _presentDevices = new HashSet<ushort>();
+    private Timer? _hookFrontTimer;
+    private bool _remoteDesktopInFront;
+
+    /// <summary>
+    /// Remote Desktop clients that grab the keyboard with their own low-level hook while their window is in front
+    /// (Windows App / Azure Virtual Desktop client, and the classic Remote Desktop Connection). Process names.
+    /// </summary>
+    private static readonly string[] KeyboardGrabbingApps = ["msrdc", "mstsc"];
 
     public Engine(ConfigStore? store = null)
     {
@@ -429,6 +437,7 @@ public sealed class Engine : IActionHost, IDisposable
     /// <summary>Foreground app changed: switch to the profile linked to it, or back to the default profile.</summary>
     public void OnForegroundApp(string processName)
     {
+        KeepHookInFront(IsKeyboardGrabbingApp(processName));
         if (!Config.AutoSwitchProfiles || string.IsNullOrEmpty(processName))
             return;
         var linked = Config.Profiles.FirstOrDefault(p =>
@@ -444,6 +453,33 @@ public sealed class Engine : IActionHost, IDisposable
             // Leaving an app that auto-selected a profile: go back to the default.
             _autoProfile = null;
             SwitchProfile(Config.DefaultProfile, manual: false);
+        }
+    }
+
+    /// <summary>True for apps that put their own keyboard hook in front of SynapseFree's (see <see cref="KeyboardHook"/>).</summary>
+    public static bool IsKeyboardGrabbingApp(string? processName) =>
+        processName is not null && KeyboardGrabbingApps.Contains(processName, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// While a Remote Desktop window is in front, its client hooks the keyboard and would forward the Naga's keys to
+    /// the remote PC untouched (where they do nothing) before SynapseFree sees them. Keep moving our hook back in
+    /// front: right away, and every second in case the client hooks in again (it does when it gets the focus).
+    /// </summary>
+    private void KeepHookInFront(bool remoteDesktop)
+    {
+        if (remoteDesktop == _remoteDesktopInFront || _hook is null)
+            return;
+        _remoteDesktopInFront = remoteDesktop;
+        if (remoteDesktop)
+        {
+            Log.Info("Remote Desktop is in front: keeping SynapseFree's keyboard hook ahead of it so bindings work in the session.");
+            _hook.MoveToFront();
+            _hookFrontTimer ??= new Timer(_ => _hook?.MoveToFront());
+            _hookFrontTimer.Change(TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(1));
+        }
+        else
+        {
+            _hookFrontTimer?.Change(Timeout.Infinite, Timeout.Infinite);
         }
     }
 
@@ -514,6 +550,7 @@ public sealed class Engine : IActionHost, IDisposable
 
     public void Dispose()
     {
+        _hookFrontTimer?.Dispose();
         _plateListener?.Dispose();
         _hook?.Dispose();
         Executor.Dispose();

@@ -6,7 +6,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
 
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <Product>SynapseFree</Product>
     <Authors>besdima</Authors>
     <Company>besdima</Company>

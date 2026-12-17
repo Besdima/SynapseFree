@@ -192,6 +192,10 @@ so it never reacts to its own output.
 - Macros saved on the mouse by Synapse can't be read or run. Recreate them on the Macros tab.
   *Restore original buttons* brings the on-mouse versions back.
 - Without SynapseFree running, remapped Naga buttons do nothing until you restore them.
+- In a Remote Desktop session (Windows App or Remote Desktop Connection), bindings run on your own PC and what
+  they send goes into the session. So keys, text and macros arrive in the remote PC, but *Launch program* opens
+  the program on your PC. The Remote Desktop client grabs the keyboard while its window is in front;
+  SynapseFree keeps its own keyboard hook ahead of it so the bindings still work.
 
 ## Roadmap
 
