@@ -10,6 +10,7 @@ internal sealed class SettingsForm : Form
     private readonly Label _active = Label("");
     private readonly MouseTab _mouseTab;
     private readonly BindingsTab _bindingsTab;
+    private readonly LightingTab _lightingTab;
     private readonly MacrosTab _macrosTab;
     private readonly ProfilesTab _profilesTab;
     private readonly GeneralTab _generalTab;
@@ -29,11 +30,12 @@ internal sealed class SettingsForm : Form
 
         _mouseTab = new MouseTab(_context);
         _bindingsTab = new BindingsTab(_context);
+        _lightingTab = new LightingTab(_context);
         _macrosTab = new MacrosTab(_context);
         _profilesTab = new ProfilesTab(_context);
         _generalTab = new GeneralTab(_context);
 
-        _tabs.TabPages.AddRange([_mouseTab, _bindingsTab, _macrosTab, _profilesTab, _generalTab, _aboutTab]);
+        _tabs.TabPages.AddRange([_mouseTab, _bindingsTab, _lightingTab, _macrosTab, _profilesTab, _generalTab, _aboutTab]);
         _tabs.SelectedIndex = 0;
 
         _profile.SelectedIndexChanged += (_, _) =>
@@ -78,6 +80,7 @@ internal sealed class SettingsForm : Form
     {
         _mouseTab.Reload();
         _bindingsTab.OnDevicesChanged();
+        _lightingTab.OnDevicesChanged();
     }
 
     public void ShowAbout() => _tabs.SelectedTab = _aboutTab;

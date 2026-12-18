@@ -6,8 +6,8 @@
 
 <p align="center">
   <b>Razer Synapse features for Windows on ARM.</b><br>
-  Remap every button on a Razer Naga Trinity, run macros and hotkeys, and set DPI and polling rate,
-  natively on ARM64, with no driver to install.
+  Remap every button on a Razer Naga Trinity, run macros and hotkeys, set DPI and polling rate, and control
+  Chroma lighting, natively on ARM64, with no driver to install.
 </p>
 
 <p align="center">
@@ -50,6 +50,10 @@ SynapseFree brings those back as a small, native ARM64 tray app.
   full size in US (ANSI) or UK/EU (ISO) layout, with its media keys and volume dial. Bound keys are highlighted,
   hovering shows what a key does, keys light up as you press them, and clicking one binds it (alone or with
   Ctrl/Shift/Alt/Win).
+- **Chroma lighting** for the Huntsman V2, Naga Trinity, Firefly V2 mousepad and Base Station V2 headset stand:
+  off, static, breathing (one colour, two colours or random), spectrum cycling, wave, reactive and starlight,
+  whichever each device supports, plus brightness. Changes show on the device straight away, **Apply to all
+  devices** matches them up, and the effects run on the devices themselves, so they keep going without SynapseFree.
 - **Profiles** with automatic switching based on the app in the foreground.
 - **DPI stages and polling rate** per profile.
 - **Safe by design**: the mouse's original button functions are backed up, and one click restores them
@@ -64,6 +68,10 @@ SynapseFree brings those back as a small, native ARM64 tray app.
 </p>
 
 <p align="center">
+  <img src="docs/images/lighting.png" width="720" alt="Lighting tab: the Huntsman V2 set to a left-to-right wave at full brightness">
+</p>
+
+<p align="center">
   <img src="docs/images/mouse.png" width="440" alt="Mouse tab: plate detection, remapping status, DPI stages and polling rate">
   <img src="docs/images/about.png" width="440" alt="About tab">
 </p>
@@ -72,8 +80,10 @@ SynapseFree brings those back as a small, native ARM64 tray app.
 
 | Device | Status |
 |---|---|
-| **Razer Naga Trinity** (`1532:0067`) | Full support: button remapping on all plates and top buttons, plate detection, DPI, polling rate |
-| **Razer Huntsman V2** (`1532:026C`) | Hotkeys, remaps, macros and Hypershift on every key, including the media keys and the volume dial, with a clickable picture of the keyboard (Fn is handled inside the keyboard and can't be bound) |
+| **Razer Naga Trinity** (`1532:0067`) | Full support: button remapping on all plates and top buttons, plate detection, DPI, polling rate, lighting |
+| **Razer Huntsman V2** (`1532:026C`) | Hotkeys, remaps, macros and Hypershift on every key, including the media keys and the volume dial, with a clickable picture of the keyboard (Fn is handled inside the keyboard and can't be bound); lighting |
+| **Razer Firefly V2** (`1532:0C04`) | Lighting |
+| **Razer Base Station V2 Chroma** (`1532:0F20`) | Lighting |
 | Any other keyboard | The same hotkeys, remaps, macros and Hypershift (done in software, so any keyboard works) |
 | Other Razer devices | Detected, and the probe tool can talk to them. No features yet (see [Roadmap](#roadmap)) |
 
@@ -199,8 +209,7 @@ so it never reacts to its own output.
 
 ## Roadmap
 
-- RGB lighting for the Naga Trinity, Huntsman V2, Firefly V2 and Base Station V2 (they all answer on the
-  same control channel already)
+- Per-key and per-zone colours (paint the keyboard, light up bound keys)
 - Writing simple key bindings straight to the mouse, so they also work in anti-cheat games and on other PCs
 - More devices. Probe dumps from other Razer hardware are very welcome
 
