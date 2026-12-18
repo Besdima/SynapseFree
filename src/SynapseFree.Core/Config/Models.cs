@@ -187,6 +187,8 @@ public sealed class AppConfig
     {
         if (!device.Supports(setting.Effect))
             setting.Effect = LightingEffect.Static;
+        if (!Enum.IsDefined(setting.Colors))
+            setting.Colors = LightingColorMode.One;
         setting.Brightness = Math.Clamp(setting.Brightness, 0, 100);
         setting.Speed = Math.Clamp(setting.Speed, 1, 4);
         setting.Direction = Math.Clamp(setting.Direction, 1, 2);
@@ -207,6 +209,8 @@ public sealed class AppConfig
             profile.ActiveDpiStage = Math.Clamp(profile.ActiveDpiStage, 0, profile.DpiStages.Count - 1);
         }
         Lighting ??= [];
+        foreach (var empty in Lighting.Where(p => p.Value is null).Select(p => p.Key).ToList())
+            Lighting.Remove(empty);
         foreach (var (key, setting) in Lighting)
         {
             if (LightingDevices.FindByKey(key) is { } device)

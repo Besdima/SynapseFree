@@ -224,4 +224,25 @@ public class ConfigTests
         Assert.Equal(LightingEffect.Static, config.Lighting["0067"].Effect);
         Assert.Equal(999, config.Lighting["BEEF"].Brightness); // unknown devices are kept as they are
     }
+
+    [Fact]
+    public void Normalize_ClampsLightingColourMode()
+    {
+        var config = ConfigStore.Deserialize("""{ "lighting": { "026C": { "effect": "breathing", "colors": 7 } } }""");
+
+        config.Normalize();
+
+        Assert.Equal(LightingColorMode.One, config.Lighting["026C"].Colors);
+    }
+
+    [Fact]
+    public void Normalize_DropsEmptyLightingEntries()
+    {
+        var config = ConfigStore.Deserialize("""{ "lighting": { "026C": null, "0F20": { "effect": "wave" } } }""");
+
+        config.Normalize();
+
+        Assert.False(config.Lighting.ContainsKey("026C"));
+        Assert.Equal(LightingEffect.Wave, config.Lighting["0F20"].Effect);
+    }
 }

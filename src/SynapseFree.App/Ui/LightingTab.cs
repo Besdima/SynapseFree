@@ -29,6 +29,7 @@ internal sealed class LightingTab : TabPage
     private readonly FlowLayoutPanel _directionRow;
     private readonly System.Windows.Forms.Timer _debounce = new() { Interval = 150 };
     private LightingSetting _working = new();
+    private LightingDevice _workingDevice = LightingDevices.All[0]; // the device _working belongs to
     private bool _loading;
     private int _deviceVersion;
 
@@ -95,10 +96,11 @@ internal sealed class LightingTab : TabPage
     private void LoadDevice()
     {
         if (_debounce.Enabled)
-            Flush(); // send the previous device's pending change first
+            Flush(); // send the previous device's pending change first (it still belongs to _workingDevice)
         var device = Device;
+        _workingDevice = device;
         _working = _context.Engine.GetLighting(device.ProductId);
-        int version = ++_deviceVersion;
+        ++_deviceVersion;
 
         _loading = true;
         _effects.Controls.Clear();
@@ -119,8 +121,17 @@ internal sealed class LightingTab : TabPage
         _loading = false;
         UpdateVisibility();
         _status.Text = "";
+        ReadDeviceBrightness();
+    }
 
-        // Show the device's real brightness if it can tell us (e.g. after Fn-key changes on the keyboard).
+    /// <summary>
+    /// Shows the device's real brightness if it can tell us (e.g. after Fn-key changes on the keyboard). Runs when a
+    /// device is picked and whenever the tab is shown (before that the tab has no window to show the result in).
+    /// </summary>
+    private void ReadDeviceBrightness()
+    {
+        var device = _workingDevice;
+        int version = _deviceVersion;
         if (device.CanReadBrightness && _context.Engine.IsDevicePresent(device.ProductId))
         {
             Task.Run(() => _context.Engine.Lighting.TryReadBrightness(device)).ContinueWith(t =>
@@ -159,7 +170,7 @@ internal sealed class LightingTab : TabPage
     /// <summary>Shows only the choices the selected effect has.</summary>
     private void UpdateVisibility()
     {
-        var device = Device;
+        var device = _workingDevice;
         var effect = _working.Effect;
         bool colorModes = device.HasColorModes(effect);
         bool oneColor = effect is LightingEffect.Static or LightingEffect.Reactive;
@@ -196,7 +207,7 @@ internal sealed class LightingTab : TabPage
     {
         _debounce.Stop();
         var engine = _context.Engine;
-        ushort productId = Device.ProductId;
+        ushort productId = _workingDevice.ProductId;
         engine.SetLighting(productId, _working);
         Task.Run(() => engine.ApplyLighting(productId)).ContinueWith(t =>
             ShowStatus(t.Result ?? $"Sent to {LightingDevices.Find(productId)!.Name}."), TaskScheduler.Default);
@@ -207,9 +218,9 @@ internal sealed class LightingTab : TabPage
         if (_debounce.Enabled)
             Flush();
         else
-            _context.Engine.SetLighting(Device.ProductId, _working);
-        ushort productId = Device.ProductId;
-        string name = Device.Name;
+            _context.Engine.SetLighting(_workingDevice.ProductId, _working);
+        ushort productId = _workingDevice.ProductId;
+        string name = _workingDevice.Name;
         var engine = _context.Engine;
         _status.Text = "Sending to all devices…";
         Task.Run(() =>
@@ -217,6 +228,13 @@ internal sealed class LightingTab : TabPage
             var first = engine.ApplyLighting(productId) ?? $"{name}: done.";
             return string.Join("\n", [first, .. engine.ApplyLightingToAll(productId)]);
         }).ContinueWith(t => ShowStatus(t.Result), TaskScheduler.Default);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible && IsHandleCreated)
+            ReadDeviceBrightness();
     }
 
     private void ShowStatus(string text)

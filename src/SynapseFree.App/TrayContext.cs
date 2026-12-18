@@ -18,6 +18,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly Icon _activeIcon = IconFactory.Create(paused: false);
     private readonly Icon _pausedIcon = IconFactory.Create(paused: true);
     private SettingsForm? _settings;
+    private readonly HashSet<ushort> _arrivedDevices = [];
 
     public TrayContext(bool showSettings)
     {
@@ -77,9 +78,11 @@ internal sealed class TrayContext : ApplicationContext
         _deviceDebounce.Tick += (_, _) =>
         {
             _deviceDebounce.Stop();
+            var arrived = _arrivedDevices.ToArray();
+            _arrivedDevices.Clear();
             Task.Run(() =>
             {
-                _engine.OnDevicesChanged();
+                _engine.OnDevicesChanged(arrived);
                 Ui(() =>
                 {
                     UpdateTray();
@@ -89,6 +92,7 @@ internal sealed class TrayContext : ApplicationContext
         };
         _deviceWindow = new DeviceChangeWindow();
         _deviceWindow.ExitRequested += ExitThread;
+        _deviceWindow.RazerDeviceArrived += productId => _arrivedDevices.Add(productId); // UI thread, like the debounce
         _deviceWindow.DevicesChanged += () =>
         {
             _deviceDebounce.Stop();

@@ -265,8 +265,19 @@ public sealed class Engine : IActionHost, IDisposable
         PlateChanged?.Invoke(plate);
     }
 
-    /// <summary>Updates which Razer devices are plugged in; returns the ones that appeared.</summary>
-    private IReadOnlySet<ushort> RefreshPresentDevices()
+    /// <summary>
+    /// Devices that (re)appeared: new since the last check, plus any reported as arrived that are still here (an unplug
+    /// and replug within the device-change debounce leaves the before/after lists identical).
+    /// </summary>
+    internal static IReadOnlySet<ushort> Appeared(IReadOnlySet<ushort> before, IReadOnlySet<ushort> now, IEnumerable<ushort> arrived)
+    {
+        var appeared = now.Except(before).ToHashSet();
+        appeared.UnionWith(arrived.Where(now.Contains));
+        return appeared;
+    }
+
+    /// <summary>Updates which Razer devices are plugged in; returns the ones that appeared (see <see cref="Appeared"/>).</summary>
+    private IReadOnlySet<ushort> RefreshPresentDevices(IEnumerable<ushort>? arrived = null)
     {
         var now = Hid.HidDeviceEnumerator.PresentProductIds();
         var before = Interlocked.Exchange(ref _presentDevices, now);
@@ -279,13 +290,14 @@ public sealed class Engine : IActionHost, IDisposable
             if (present != before.Contains(model.ProductId))
                 Log.Info($"{model.Name} {(present ? "connected" : "disconnected")}.");
         }
-        return now.Except(before).ToHashSet();
+        return Appeared(before, now, arrived ?? []);
     }
 
     /// <summary>Called after USB devices change: reconnect and reapply settings.</summary>
-    public void OnDevicesChanged()
+    /// <param name="arrived">Razer product IDs Windows reported as arriving since the last call.</param>
+    public void OnDevicesChanged(IReadOnlyCollection<ushort>? arrived = null)
     {
-        var appeared = RefreshPresentDevices();
+        var appeared = RefreshPresentDevices(arrived);
         bool wasConnected = Mouse.IsConnected;
         bool connected = Mouse.Reconnect();
         if (connected != wasConnected)

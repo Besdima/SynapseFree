@@ -58,44 +58,44 @@ public static class LightingCommands
         switch (setting.Effect)
         {
             case LightingEffect.Static:
-            {
-                var report = EffectReport(device, 0x09, EffectId.Static);
-                report.Arguments[5] = 0x01;
-                Put(report, 6, color1);
-                return report;
-            }
+                {
+                    var report = EffectReport(device, 0x09, EffectId.Static);
+                    report.Arguments[5] = 0x01;
+                    Put(report, 6, color1);
+                    return report;
+                }
             case LightingEffect.Breathing:
                 return Breathing(EffectReport(device, Sized(setting.Colors), EffectId.Breathing), setting.Colors, color1, color2);
             case LightingEffect.Spectrum:
                 return EffectReport(device, 0x06, EffectId.Spectrum);
             case LightingEffect.Wave:
-            {
-                var report = EffectReport(device, 0x06, EffectId.Wave);
-                report.Arguments[3] = (byte)Math.Clamp(setting.Direction, 1, 2);
-                report.Arguments[4] = WaveSpeed;
-                return report;
-            }
-            case LightingEffect.Reactive:
-            {
-                var report = EffectReport(device, 0x09, EffectId.Reactive);
-                report.Arguments[4] = (byte)Math.Clamp(setting.Speed, 1, 4);
-                report.Arguments[5] = 0x01;
-                Put(report, 6, color1);
-                return report;
-            }
-            case LightingEffect.Starlight:
-            {
-                var report = EffectReport(device, Sized(setting.Colors), EffectId.Starlight);
-                report.Arguments[4] = (byte)Math.Clamp(setting.Speed, 1, 3);
-                if (setting.Colors != LightingColorMode.Random)
                 {
-                    report.Arguments[5] = setting.Colors == LightingColorMode.Two ? (byte)0x02 : (byte)0x01;
-                    Put(report, 6, color1);
-                    if (setting.Colors == LightingColorMode.Two)
-                        Put(report, 9, color2);
+                    var report = EffectReport(device, 0x06, EffectId.Wave);
+                    report.Arguments[3] = (byte)Math.Clamp(setting.Direction, 1, 2);
+                    report.Arguments[4] = WaveSpeed;
+                    return report;
                 }
-                return report;
-            }
+            case LightingEffect.Reactive:
+                {
+                    var report = EffectReport(device, 0x09, EffectId.Reactive);
+                    report.Arguments[4] = (byte)Math.Clamp(setting.Speed, 1, 4);
+                    report.Arguments[5] = 0x01;
+                    Put(report, 6, color1);
+                    return report;
+                }
+            case LightingEffect.Starlight:
+                {
+                    var report = EffectReport(device, Sized(setting.Colors), EffectId.Starlight);
+                    report.Arguments[4] = (byte)Math.Clamp(setting.Speed, 1, 3);
+                    if (setting.Colors != LightingColorMode.Random)
+                    {
+                        report.Arguments[5] = setting.Colors == LightingColorMode.Two ? (byte)0x02 : (byte)0x01;
+                        Put(report, 6, color1);
+                        if (setting.Colors == LightingColorMode.Two)
+                            Put(report, 9, color2);
+                    }
+                    return report;
+                }
             default:
                 return EffectReport(device, 0x06, EffectId.None);
         }
@@ -113,15 +113,15 @@ public static class LightingCommands
             case LightingEffect.Breathing:
                 return [Effect(device, setting)];
             default:
-            {
-                var color = setting.Effect == LightingEffect.Static ? Rgb.Parse(setting.Color1, Rgb.RazerGreen) : Rgb.Black;
-                var mode = EffectReport(device, 0x06, EffectId.CustomFrame); // storage and LED are 0 on the Naga
-                var frame = Report(0x03, 0x0E, device.TransactionId);
-                frame.Arguments[4] = 0x02; // last LED of the frame (three zones: 0..2)
-                for (int zone = 0; zone < 3; zone++)
-                    Put(frame, 5 + zone * 3, color);
-                return [mode, frame];
-            }
+                {
+                    var color = setting.Effect == LightingEffect.Static ? Rgb.Parse(setting.Color1, Rgb.RazerGreen) : Rgb.Black;
+                    var mode = EffectReport(device, 0x06, EffectId.CustomFrame); // storage and LED are 0 on the Naga
+                    var frame = Report(0x03, 0x0E, device.TransactionId);
+                    frame.Arguments[4] = 0x02; // last LED of the frame (three zones: 0..2)
+                    for (int zone = 0; zone < 3; zone++)
+                        Put(frame, 5 + zone * 3, color);
+                    return [mode, frame];
+                }
         }
     }
 

@@ -51,7 +51,7 @@ public static partial class HidDeviceEnumerator
     }
 
     /// <summary>The product ID in a USB HID device path (…vid_1532&amp;pid_026c…), if it is the vendor's.</summary>
-    internal static ushort? ProductIdFromPath(string path, ushort vendorId)
+    public static ushort? ProductIdFromPath(string path, ushort vendorId)
     {
         var match = ProductRegex().Match(path);
         return match.Success && Convert.ToUInt16(match.Groups[1].Value, 16) == vendorId

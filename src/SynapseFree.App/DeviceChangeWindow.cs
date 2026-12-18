@@ -1,3 +1,5 @@
+using SynapseFree.Core.Hid;
+
 namespace SynapseFree.App;
 
 /// <summary>
@@ -17,9 +19,18 @@ internal sealed class DeviceChangeWindow : NativeWindow
     private const int WM_DEVICECHANGE = 0x0219;
     private const int DBT_DEVNODES_CHANGED = 0x0007;
 
-    public DeviceChangeWindow() => CreateHandle(new CreateParams { Caption = "SynapseFree.DeviceChange" });
+    private readonly IntPtr _hidNotification;
+
+    public DeviceChangeWindow()
+    {
+        CreateHandle(new CreateParams { Caption = "SynapseFree.DeviceChange" });
+        _hidNotification = DeviceBroadcast.RegisterForHid(Handle);
+    }
 
     public event Action? DevicesChanged;
+
+    /// <summary>A Razer HID device arrived (argument: product ID). Also raised for a quick unplug and replug.</summary>
+    public event Action<ushort>? RazerDeviceArrived;
 
     /// <summary>Something asked SynapseFree to close (installer, Restart Manager, sign-out).</summary>
     public event Action? ExitRequested;
@@ -31,6 +42,14 @@ internal sealed class DeviceChangeWindow : NativeWindow
             case WM_DEVICECHANGE when (int)m.WParam == DBT_DEVNODES_CHANGED:
                 DevicesChanged?.Invoke();
                 break;
+            case WM_DEVICECHANGE when (int)m.WParam == DeviceBroadcast.DBT_DEVICEARRIVAL:
+                if (DeviceBroadcast.InterfacePath(m.LParam) is { } path &&
+                    HidDeviceEnumerator.ProductIdFromPath(path, HidDeviceEnumerator.RazerVendorId) is { } productId)
+                {
+                    RazerDeviceArrived?.Invoke(productId);
+                }
+                DevicesChanged?.Invoke();
+                break;
             case WM_QUERYENDSESSION:
                 m.Result = 1; // nothing to save interactively; always agree
                 return;
@@ -40,5 +59,11 @@ internal sealed class DeviceChangeWindow : NativeWindow
                 return; // don't destroy the window here; exiting the app cleans everything up
         }
         base.WndProc(ref m);
+    }
+
+    public override void DestroyHandle()
+    {
+        DeviceBroadcast.Unregister(_hidNotification);
+        base.DestroyHandle();
     }
 }
