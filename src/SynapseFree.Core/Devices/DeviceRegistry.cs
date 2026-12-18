@@ -24,6 +24,8 @@ public static class DeviceRegistry
 {
     public const ushort NagaTrinity = 0x0067;
     public const ushort HuntsmanV2 = 0x026C;
+    public const ushort FireflyV2 = 0x0C04;
+    public const ushort BaseStationV2 = 0x0F20;
 
     private static readonly byte[] CommonTransactionIds = [0xFF, 0x1F, 0x3F, 0x9F];
 
@@ -32,8 +34,8 @@ public static class DeviceRegistry
         [NagaTrinity] = new(NagaTrinity, "Razer Naga Trinity", RazerDeviceKind.Mouse, 0, [0xFF, 0x1F, 0x3F],
             MaxDpi: 16000, PollingRates: [125, 500, 1000], SupportsButtonRemap: true),
         [HuntsmanV2] = new(HuntsmanV2, "Razer Huntsman V2", RazerDeviceKind.Keyboard, 3, [0x1F, 0xFF, 0x3F]),
-        [0x0C04] = new(0x0C04, "Razer Firefly V2", RazerDeviceKind.Accessory, 0, [0x1F, 0xFF, 0x3F]),
-        [0x0F20] = new(0x0F20, "Razer Base Station V2 Chroma", RazerDeviceKind.Accessory, 0, [0x1F, 0xFF, 0x3F]),
+        [FireflyV2] = new(FireflyV2, "Razer Firefly V2", RazerDeviceKind.Accessory, 0, [0x1F, 0xFF, 0x3F]),
+        [BaseStationV2] = new(BaseStationV2, "Razer Base Station V2 Chroma", RazerDeviceKind.Accessory, 0, [0x1F, 0xFF, 0x3F]),
     };
 
     public static RazerModel Get(ushort productId) =>
