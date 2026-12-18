@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using SynapseFree.Core.Lighting;
 
 namespace SynapseFree.Core.Config;
 
@@ -167,6 +168,12 @@ public sealed class AppConfig
     public List<Profile> Profiles { get; set; } = [new Profile()];
     public List<Macro> Macros { get; set; } = [];
 
+    /// <summary>
+    /// Lighting per device, keyed by product ID in hex ("026C"). Global, not per profile. A device without an entry
+    /// is never touched.
+    /// </summary>
+    public Dictionary<string, LightingSetting> Lighting { get; set; } = [];
+
     [JsonIgnore]
     public Profile Active => FindProfile(ActiveProfile) ?? Profiles[0];
 
@@ -174,6 +181,18 @@ public sealed class AppConfig
         Profiles.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
     public Macro? FindMacro(Guid id) => Macros.FirstOrDefault(m => m.Id == id);
+
+    /// <summary>Keeps a device's lighting within what it accepts (hand-edited or older settings).</summary>
+    private static void NormalizeLighting(LightingDevice device, LightingSetting setting)
+    {
+        if (!device.Supports(setting.Effect))
+            setting.Effect = LightingEffect.Static;
+        setting.Brightness = Math.Clamp(setting.Brightness, 0, 100);
+        setting.Speed = Math.Clamp(setting.Speed, 1, 4);
+        setting.Direction = Math.Clamp(setting.Direction, 1, 2);
+        setting.Color1 = Rgb.Parse(setting.Color1, Rgb.RazerGreen).ToHex();
+        setting.Color2 = Rgb.Parse(setting.Color2, Rgb.RazerGreen).ToHex();
+    }
 
     /// <summary>Repairs invariants after loading (at least one profile, valid names and stages).</summary>
     public void Normalize()
@@ -186,6 +205,12 @@ public sealed class AppConfig
             if (profile.DpiStages.Count == 0)
                 profile.DpiStages = [800, 1600, 3200];
             profile.ActiveDpiStage = Math.Clamp(profile.ActiveDpiStage, 0, profile.DpiStages.Count - 1);
+        }
+        Lighting ??= [];
+        foreach (var (key, setting) in Lighting)
+        {
+            if (LightingDevices.FindByKey(key) is { } device)
+                NormalizeLighting(device, setting);
         }
         if (FindProfile(ActiveProfile) is null)
             ActiveProfile = Profiles[0].Name;

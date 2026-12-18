@@ -1,4 +1,5 @@
 using SynapseFree.Core.Config;
+using SynapseFree.Core.Lighting;
 
 namespace SynapseFree.Core.Tests;
 
@@ -181,5 +182,46 @@ public class ConfigTests
         Assert.Empty(copy.LinkedApps);
         Assert.NotSame(profile.Bindings[0], copy.Bindings[0]);
         Assert.Equal("t", Assert.IsType<TextAction>(copy.Bindings[0].Action).Text);
+    }
+
+    [Fact]
+    public void Lighting_RoundTrips()
+    {
+        var config = new AppConfig();
+        config.Lighting["026C"] = new LightingSetting { Effect = LightingEffect.Wave, Direction = 2, Brightness = 40, Color1 = "#FF0000" };
+
+        string json = ConfigStore.Serialize(config);
+        var loaded = ConfigStore.Deserialize(json);
+
+        Assert.Contains("\"lighting\"", json);
+        Assert.Contains("\"effect\": \"wave\"", json);
+        var setting = loaded.Lighting["026C"];
+        Assert.Equal((LightingEffect.Wave, 2, 40, "#FF0000"), (setting.Effect, setting.Direction, setting.Brightness, setting.Color1));
+    }
+
+    [Fact]
+    public void OldConfig_HasNoLighting_AndTouchesNothing()
+    {
+        var loaded = ConfigStore.Deserialize("{}");
+        loaded.Normalize();
+
+        Assert.NotNull(loaded.Lighting);
+        Assert.Empty(loaded.Lighting);
+    }
+
+    [Fact]
+    public void Normalize_ClampsLightingValues()
+    {
+        var config = new AppConfig();
+        config.Lighting["026C"] = new LightingSetting { Brightness = 250, Speed = 9, Direction = 0, Color1 = "bad", Color2 = "#00ff00" };
+        config.Lighting["0067"] = new LightingSetting { Effect = LightingEffect.Starlight };
+        config.Lighting["BEEF"] = new LightingSetting { Brightness = 999 };
+
+        config.Normalize();
+
+        var keyboard = config.Lighting["026C"];
+        Assert.Equal((100, 4, 1, "#44D62C", "#00FF00"), (keyboard.Brightness, keyboard.Speed, keyboard.Direction, keyboard.Color1, keyboard.Color2));
+        Assert.Equal(LightingEffect.Static, config.Lighting["0067"].Effect);
+        Assert.Equal(999, config.Lighting["BEEF"].Brightness); // unknown devices are kept as they are
     }
 }
