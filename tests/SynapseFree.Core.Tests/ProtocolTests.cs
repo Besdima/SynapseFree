@@ -144,4 +144,25 @@ public class ProtocolTests
         Assert.Equal(0x00, bytes[6]);
         Assert.Equal(0xB9, bytes[7]);
     }
+
+    [Fact]
+    public void StampTransactionId_UsesTransportId_ByDefault()
+    {
+        var report = RazerReport.Create(0x0F, 0x02, 0x06);
+
+        RazerTransport.StampTransactionId(report, 0x1F);
+
+        Assert.Equal(0x1F, report.TransactionId);
+    }
+
+    [Fact]
+    public void StampTransactionId_KeepsOwnId_WhenRequested()
+    {
+        var report = RazerReport.Create(0x0F, 0x04, 0x03, transactionId: 0x3F);
+        report.OwnTransactionId = true;
+
+        RazerTransport.StampTransactionId(report, 0xFF);
+
+        Assert.Equal(0x3F, report.TransactionId);
+    }
 }

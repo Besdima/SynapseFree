@@ -61,7 +61,7 @@ public sealed class RazerTransport : IDisposable
     {
         lock (_gate)
         {
-            request.TransactionId = TransactionId;
+            StampTransactionId(request, TransactionId);
             var buffer = new byte[FeatureBufferLength];
             request.WriteTo(buffer.AsSpan(1));
 
@@ -100,6 +100,13 @@ public sealed class RazerTransport : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>Gives a request the transport's transaction ID unless it keeps its own.</summary>
+    internal static void StampTransactionId(RazerReport request, byte transportId)
+    {
+        if (!request.OwnTransactionId)
+            request.TransactionId = transportId;
     }
 
     /// <summary>Like <see cref="Send"/> but returns null instead of throwing.</summary>

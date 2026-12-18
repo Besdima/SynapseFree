@@ -93,5 +93,8 @@ public sealed class RazerMouse : IDisposable
             throw new RazerException($"Button 0x{buttonId:X2} reads back as {readBack} after writing {function}.");
     }
 
+    /// <summary>Sends any request (e.g. lighting) on the mouse's control channel and returns the response.</summary>
+    public RazerReport Send(RazerReport request) => _transport.Send(request);
+
     public void Dispose() => _transport.Dispose();
 }

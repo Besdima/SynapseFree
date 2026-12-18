@@ -42,6 +42,12 @@ public sealed class RazerReport
     public byte Crc { get; private set; }
     public byte Reserved { get; set; }
 
+    /// <summary>
+    /// Keep <see cref="TransactionId"/> as set instead of using the transport's. Some commands need a specific
+    /// transaction ID on a device that otherwise uses another (e.g. the Naga's lighting).
+    /// </summary>
+    public bool OwnTransactionId { get; set; }
+
     public static RazerReport Create(byte commandClass, byte commandId, byte dataSize, byte transactionId = 0xFF) => new()
     {
         Status = RazerStatus.New,
