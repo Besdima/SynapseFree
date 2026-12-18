@@ -2,6 +2,7 @@ using SynapseFree.Core.Config;
 using SynapseFree.Core.Devices;
 using SynapseFree.Core.Diagnostics;
 using SynapseFree.Core.Input;
+using SynapseFree.Core.Lighting;
 
 namespace SynapseFree.Core;
 
@@ -18,6 +19,7 @@ public sealed class Engine : IActionHost, IDisposable
     private string? _autoProfile;
     private IReadOnlySet<ushort> _presentDevices = new HashSet<ushort>();
     private Timer? _hookFrontTimer;
+    private readonly HidLightingSender _lightingSender;
     private bool _remoteDesktopInFront;
 
     /// <summary>
@@ -36,6 +38,8 @@ public sealed class Engine : IActionHost, IDisposable
         Router = new InputRouter(new SinkProxy(this));
         Executor = new ActionExecutor(Injector, this, Router.IsPhysicallyDown);
         Mouse = new MouseService();
+        _lightingSender = new HidLightingSender(Mouse);
+        Lighting = new LightingService(_lightingSender);
     }
 
     public AppConfig Config { get; private set; }
@@ -43,6 +47,7 @@ public sealed class Engine : IActionHost, IDisposable
     public ActionExecutor Executor { get; }
     public InputInjector Injector { get; }
     public MouseService Mouse { get; }
+    public LightingService Lighting { get; }
     /// <summary>Where the settings live (a file, or the admin-only registry key in admin mode).</summary>
     public string ConfigPath => _store.Location;
 
@@ -126,6 +131,7 @@ public sealed class Engine : IActionHost, IDisposable
         SyncNagaState();
         ApplyBindings();
         ApplyDeviceSettings(Config.Active);
+        ReapplyLighting(LightingDevices.All.Select(d => d.ProductId));
     }
 
     public void Save()
@@ -259,10 +265,13 @@ public sealed class Engine : IActionHost, IDisposable
         PlateChanged?.Invoke(plate);
     }
 
-    private void RefreshPresentDevices()
+    /// <summary>Updates which Razer devices are plugged in; returns the ones that appeared.</summary>
+    private IReadOnlySet<ushort> RefreshPresentDevices()
     {
         var now = Hid.HidDeviceEnumerator.PresentProductIds();
         var before = Interlocked.Exchange(ref _presentDevices, now);
+        if (!now.SetEquals(before))
+            _lightingSender.Forget();
         // The mouse logs its own connection; note the keyboards here.
         foreach (var model in DeviceRegistry.Models.Values.Where(m => m.Kind == RazerDeviceKind.Keyboard))
         {
@@ -270,12 +279,13 @@ public sealed class Engine : IActionHost, IDisposable
             if (present != before.Contains(model.ProductId))
                 Log.Info($"{model.Name} {(present ? "connected" : "disconnected")}.");
         }
+        return now.Except(before).ToHashSet();
     }
 
     /// <summary>Called after USB devices change: reconnect and reapply settings.</summary>
     public void OnDevicesChanged()
     {
-        RefreshPresentDevices();
+        var appeared = RefreshPresentDevices();
         bool wasConnected = Mouse.IsConnected;
         bool connected = Mouse.Reconnect();
         if (connected != wasConnected)
@@ -288,6 +298,115 @@ public sealed class Engine : IActionHost, IDisposable
             if (!wasConnected)
                 Notify($"{Mouse.Description} connected.");
         }
+        ReapplyLighting(appeared);
+    }
+
+    // ---- lighting ----
+
+    /// <summary>A device's saved lighting (a copy), or the default if it has none. Doesn't save anything.</summary>
+    public LightingSetting GetLighting(ushort productId)
+    {
+        lock (_gate)
+        {
+            return Config.Lighting.TryGetValue(LightingDevices.Key(productId), out var saved)
+                ? saved.Clone()
+                : new LightingSetting();
+        }
+    }
+
+    /// <summary>Saves a device's lighting (marked to be sent). Call <see cref="ApplyLighting"/> to send it.</summary>
+    public void SetLighting(ushort productId, LightingSetting setting)
+    {
+        var copy = setting.Clone();
+        copy.NeedsApply = true;
+        lock (_gate)
+            Config.Lighting[LightingDevices.Key(productId)] = copy;
+        Save();
+    }
+
+    /// <summary>
+    /// Sends a device's saved lighting if it's plugged in. Blocks on device I/O, so call it off the UI thread.
+    /// Returns null on success, otherwise a message for the user.
+    /// </summary>
+    public string? ApplyLighting(ushort productId)
+    {
+        if (LightingDevices.Find(productId) is not { } device)
+            return "SynapseFree can't set this device's lighting.";
+        string key = LightingDevices.Key(productId);
+        LightingSetting saved;
+        lock (_gate)
+        {
+            if (!Config.Lighting.TryGetValue(key, out saved!))
+                return null;
+        }
+        if (!IsDevicePresent(productId))
+            return $"{device.Name} isn't connected; its lighting will be set when it's plugged in.";
+
+        var sent = saved.Clone();
+        bool ok = Lighting.TryApply(device, sent, out string? error);
+        bool changed;
+        lock (_gate)
+        {
+            // Only if the setting wasn't replaced meanwhile (a newer one is still waiting to be sent).
+            changed = Config.Lighting.TryGetValue(key, out var current) && ReferenceEquals(current, saved) &&
+                      current.NeedsApply != sent.NeedsApply;
+            if (changed)
+                saved.NeedsApply = sent.NeedsApply;
+        }
+        if (changed)
+            Save();
+        if (ok)
+            Log.Info($"Lighting: {device.Name} set to {sent.Effect}.");
+        else
+            Log.Warn($"Lighting: {device.Name} didn't take its lighting: {error}");
+        return ok ? null : $"{device.Name}: {error}";
+    }
+
+    /// <summary>"Apply to all devices": copies one device's lighting to the others that have that effect and sends it.</summary>
+    public IReadOnlyList<string> ApplyLightingToAll(ushort fromProductId)
+    {
+        if (LightingDevices.Find(fromProductId) is not { } from)
+            return [];
+        IReadOnlyList<(LightingDevice Device, bool Copied)> copies;
+        LightingEffect effect;
+        lock (_gate)
+        {
+            var source = Config.Lighting.TryGetValue(LightingDevices.Key(fromProductId), out var saved) ? saved : new LightingSetting();
+            effect = source.Effect;
+            copies = LightingService.CopyToAll(from, source, Config.Lighting);
+        }
+        Save();
+        var lines = new List<string>();
+        foreach (var (device, copied) in copies)
+        {
+            lines.Add(copied
+                ? ApplyLighting(device.ProductId) ?? $"{device.Name}: done."
+                : $"{device.Name}: skipped (it has no {effect.ToString().ToLowerInvariant()} effect).");
+        }
+        return lines;
+    }
+
+    /// <summary>Sends lighting again to those of these devices that need it (see <see cref="LightingService.ShouldReapply"/>).</summary>
+    public void ReapplyLighting(IEnumerable<ushort> productIds)
+    {
+        foreach (ushort productId in productIds)
+        {
+            if (LightingDevices.Find(productId) is not { } device || !IsDevicePresent(productId))
+                continue;
+            LightingSetting? saved;
+            lock (_gate)
+                saved = Config.Lighting.GetValueOrDefault(LightingDevices.Key(productId));
+            if (LightingService.ShouldReapply(device, saved))
+                ApplyLighting(productId);
+        }
+    }
+
+    /// <summary>After the PC wakes up: devices that can't keep their lighting may have lost it.</summary>
+    public async Task OnResumeAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false); // let USB devices come back first
+        Log.Info("Resumed from sleep: setting lighting again where needed.");
+        ReapplyLighting(LightingDevices.All.Select(d => d.ProductId));
     }
 
     /// <summary>

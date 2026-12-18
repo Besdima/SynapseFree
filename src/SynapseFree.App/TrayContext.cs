@@ -71,6 +71,7 @@ internal sealed class TrayContext : ApplicationContext
         _foreground = new ForegroundWatcher();
         // Raised on the UI thread; switching there keeps config access on one thread while settings are edited.
         _foreground.ForegroundAppChanged += name => _engine.OnForegroundApp(name);
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
 
         _deviceDebounce = new System.Windows.Forms.Timer { Interval = 1500 };
         _deviceDebounce.Tick += (_, _) =>
@@ -200,8 +201,16 @@ internal sealed class TrayContext : ApplicationContext
         _settings.Activate();
     }
 
+    /// <summary>After sleep, set lighting again on devices that can't keep it (the mouse).</summary>
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            _ = _engine.OnResumeAsync();
+    }
+
     protected override void ExitThreadCore()
     {
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _settings?.Close();
         _showWait.Unregister(null);
         _showSignal.Dispose();
