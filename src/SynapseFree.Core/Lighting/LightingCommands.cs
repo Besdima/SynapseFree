@@ -27,24 +27,29 @@ public static class LightingCommands
     public static IReadOnlyList<RazerReport> Build(LightingDevice device, LightingSetting setting)
     {
         var reports = device.IsNaga ? NagaEffect(device, setting) : [Effect(device, setting)];
-        reports.Add(SetBrightness(device, setting.Brightness));
+        reports.AddRange(SetBrightness(device, setting.Brightness));
         return reports;
     }
 
-    public static RazerReport SetBrightness(LightingDevice device, int percent)
+    /// <summary>Brightness for each of the device's brightness LEDs (one for most devices, three zones on the Naga).</summary>
+    public static IReadOnlyList<RazerReport> SetBrightness(LightingDevice device, int percent)
     {
-        var report = Report(0x04, 0x03, device.BrightnessTransactionId);
-        report.Arguments[0] = RazerReport.VarStore;
-        report.Arguments[1] = device.Led;
-        report.Arguments[2] = (byte)Math.Round(Math.Clamp(percent, 0, 100) * 255 / 100.0);
-        return report;
+        byte value = (byte)Math.Round(Math.Clamp(percent, 0, 100) * 255 / 100.0);
+        return device.BrightnessLeds.Select(led =>
+        {
+            var report = Report(0x04, 0x03, device.BrightnessTransactionId);
+            report.Arguments[0] = RazerReport.VarStore;
+            report.Arguments[1] = led;
+            report.Arguments[2] = value;
+            return report;
+        }).ToList();
     }
 
     public static RazerReport GetBrightness(LightingDevice device)
     {
         var report = Report(0x84, 0x03, device.BrightnessTransactionId);
         report.Arguments[0] = RazerReport.VarStore;
-        report.Arguments[1] = device.Led;
+        report.Arguments[1] = device.BrightnessLeds[0];
         return report;
     }
 

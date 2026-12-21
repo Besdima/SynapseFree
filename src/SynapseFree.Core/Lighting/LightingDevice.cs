@@ -10,6 +10,7 @@ namespace SynapseFree.Core.Lighting;
 /// <param name="Kind">"Keyboard", "Mouse", "Mousepad", "Headset stand".</param>
 /// <param name="KeepsLighting">The device stores its lighting itself; false = it must be sent again after a replug.</param>
 /// <param name="Direction1">What wave direction 1 looks like on this device (2 is the opposite).</param>
+/// <param name="BrightnessZones">LEDs that each take their own brightness, if not just <paramref name="Led"/>; the first is read back.</param>
 public sealed record LightingDevice(
     ushort ProductId,
     string Name,
@@ -22,8 +23,12 @@ public sealed record LightingDevice(
     bool CanReadBrightness,
     bool KeepsLighting,
     string Direction1 = "",
-    string Direction2 = "")
+    string Direction2 = "",
+    IReadOnlyList<byte>? BrightnessZones = null)
 {
+    /// <summary>The LEDs brightness is set on (the first is the one read back).</summary>
+    public IReadOnlyList<byte> BrightnessLeds => BrightnessZones ?? [Led];
+
     public bool IsNaga => ProductId == DeviceRegistry.NagaTrinity;
 
     public bool Supports(LightingEffect effect) => Effects.Contains(effect);
@@ -53,7 +58,9 @@ public static class LightingDevices
         new(DeviceRegistry.NagaTrinity, "Razer Naga Trinity", "Mouse", Storage: 0x00, Led: 0x00,
             TransactionId: 0x1F, BrightnessTransactionId: 0x3F,
             [LightingEffect.Off, LightingEffect.Static, LightingEffect.Breathing, LightingEffect.Spectrum],
-            CanReadBrightness: true, KeepsLighting: false),
+            CanReadBrightness: true, KeepsLighting: false,
+            // Verified on the hardware: LED 00 (OpenRazer's choice) blanks the mouse; each zone takes its own.
+            BrightnessZones: [0x04, 0x01, 0x11]), // logo, scroll wheel, side
         new(DeviceRegistry.FireflyV2, "Razer Firefly V2", "Mousepad", Storage: 0x01, Led: 0x00,
             TransactionId: 0x3F, BrightnessTransactionId: 0x3F,
             [LightingEffect.Off, LightingEffect.Static, LightingEffect.Breathing, LightingEffect.Spectrum,

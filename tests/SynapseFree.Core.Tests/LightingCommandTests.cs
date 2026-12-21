@@ -12,12 +12,9 @@ public class LightingCommandTests
     private static LightingDevice Firefly => LightingDevices.Find(DeviceRegistry.FireflyV2)!;
     private static LightingDevice BaseStation => LightingDevices.Find(DeviceRegistry.BaseStationV2)!;
 
-    /// <summary>The effect report(s) of a setting: everything <see cref="LightingCommands.Build"/> sends before brightness.</summary>
-    private static List<RazerReport> EffectReports(LightingDevice device, LightingSetting setting)
-    {
-        var all = LightingCommands.Build(device, setting);
-        return all.Take(all.Count - 1).ToList();
-    }
+    /// <summary>The effect report(s) of a setting: everything <see cref="LightingCommands.Build"/> sends except brightness.</summary>
+    private static List<RazerReport> EffectReports(LightingDevice device, LightingSetting setting) =>
+        LightingCommands.Build(device, setting).Where(r => r.CommandId != 0x04).ToList();
 
     private static LightingSetting Setting(LightingEffect effect, LightingColorMode colors = LightingColorMode.One,
         int speed = 2, int direction = 1) =>
@@ -135,17 +132,40 @@ public class LightingCommandTests
         AssertReport(LightingCommands.Build(Huntsman, setting)[^1], 0x0F, 0x04, 0x03, 0x1F, 0x01, 0x05, 0xFF);
     }
 
+    /// <summary>
+    /// Hardware-verified 2026-12-21: the Trinity rejects brightness on LED 00 (OpenRazer's choice; it blanks the mouse)
+    /// but takes it per zone: logo 04, scroll wheel 01, side 11.
+    /// </summary>
     [Fact]
-    public void SetBrightness_Naga_UsesStorage1Led0AndTransaction3F() =>
-        AssertReport(LightingCommands.SetBrightness(Naga, 50), 0x0F, 0x04, 0x03, 0x3F, 0x01, 0x00, 0x80);
+    public void SetBrightness_Naga_SetsEachZone()
+    {
+        var reports = LightingCommands.SetBrightness(Naga, 50);
+
+        Assert.Equal(3, reports.Count);
+        AssertReport(reports[0], 0x0F, 0x04, 0x03, 0x3F, 0x01, 0x04, 0x80);
+        AssertReport(reports[1], 0x0F, 0x04, 0x03, 0x3F, 0x01, 0x01, 0x80);
+        AssertReport(reports[2], 0x0F, 0x04, 0x03, 0x3F, 0x01, 0x11, 0x80);
+    }
+
+    [Fact]
+    public void Build_Naga_EndsWithBrightnessForEachZone()
+    {
+        var reports = LightingCommands.Build(Naga, Setting(LightingEffect.Static));
+
+        Assert.Equal([0x04, 0x01, 0x11], reports.Where(r => r.CommandId == 0x04).Select(r => (int)r.Arguments[1]));
+    }
 
     [Fact]
     public void SetBrightness_ClampsPercent() =>
-        AssertReport(LightingCommands.SetBrightness(Huntsman, 250), 0x0F, 0x04, 0x03, 0x1F, 0x01, 0x05, 0xFF);
+        AssertReport(Assert.Single(LightingCommands.SetBrightness(Huntsman, 250)), 0x0F, 0x04, 0x03, 0x1F, 0x01, 0x05, 0xFF);
 
     [Fact]
     public void GetBrightness_Keyboard() =>
         AssertReport(LightingCommands.GetBrightness(Huntsman), 0x0F, 0x84, 0x03, 0x1F, 0x01, 0x05);
+
+    [Fact]
+    public void GetBrightness_Naga_ReadsTheLogoZone() =>
+        AssertReport(LightingCommands.GetBrightness(Naga), 0x0F, 0x84, 0x03, 0x3F, 0x01, 0x04);
 
     [Theory]
     [InlineData(0xFF, 100)]
